@@ -30,6 +30,8 @@ so no separate backend application is required.
    search is enabled and must contain the Atlas M0 label (`<cluster>.mongodb.net`).
    **ORFARCHIV_SEMANTIC_CONTENT_ENABLED** set to `true` fuses title and article content vectors in semantic search on
    targets with content embeddings. Defaults to title-only search.
+   **PUBLIC_SYNC_RELAY_URL** enables bookmark sync with the given relay. For a local relay (`PORT=3004 npm start` in
+   `relay/`), set `PUBLIC_SYNC_RELAY_URL=ws://localhost:3004/ws`. Sync is hidden if unset.
 2. `npm install`
 3. `npm run dev`
 4. Visit http://localhost:3001

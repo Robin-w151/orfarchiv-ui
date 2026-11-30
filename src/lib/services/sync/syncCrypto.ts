@@ -7,6 +7,7 @@ import { Effect, Schema } from 'effect';
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 const ROOM_ID_BITS = 256;
+const RANDOM_ID_BYTES = 16;
 
 const textEncoder = new TextEncoder();
 const isSyncSecret = Schema.is(SyncSecret);
@@ -74,6 +75,10 @@ export function decrypt(key: CryptoKey, payload: string, additionalData: Uint8Ar
     });
     return new Uint8Array(plaintext);
   });
+}
+
+export function randomId() {
+  return toBase64Url(crypto.getRandomValues(new Uint8Array(RANDOM_ID_BYTES)));
 }
 
 function hkdfParams(info: string) {

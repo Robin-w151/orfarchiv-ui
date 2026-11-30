@@ -95,3 +95,6 @@ export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
   reason: SyncDecryptErrorReason;
   cause?: unknown;
 }> {}
+export class SyncFrameDecodeError extends Data.TaggedError('SyncFrameDecodeError')<{
+  cause?: unknown;
+}> {}

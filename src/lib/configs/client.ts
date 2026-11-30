@@ -53,6 +53,16 @@ export const SYNC_HKDF_INFO = Object.freeze({
 } as const);
 export const SYNC_DEVICE_NAME_MAX_LENGTH = 40;
 export const SYNC_DEVICE_NAME_FALLBACK = 'Gerät';
+export const SYNC_FRAME_VERSION = 1;
+export const SYNC_PROTOCOL_VERSION = 1;
+export const SYNC_ADDITIONAL_DATA_PREFIX = 'orfarchiv-sync/v1';
+export const SYNC_CHUNK_BYTES = 16_384;
+export const SYNC_REASSEMBLY_TIMEOUT_MS = 30_000;
+export const SYNC_REASSEMBLY_MAX_BYTES_PER_PEER = 5 * 1024 * 1024;
+export const SYNC_RECONNECT_MIN_DELAY_MS = 1_000;
+export const SYNC_RECONNECT_MAX_DELAY_MS = 30_000;
+export const SYNC_RELAY_SEND_RATE_PER_SECOND = 40;
+export const SYNC_BYE_TIMEOUT_MS = 250;
 
 // AI
 export const AI_MODEL_DEFAULT = 'gemini-3.5-flash-lite' satisfies AiModel;
