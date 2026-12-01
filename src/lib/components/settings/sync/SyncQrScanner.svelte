@@ -26,7 +26,8 @@
   let session = 0;
   let canvas: HTMLCanvasElement | undefined;
 
-  const contentClass = 'flex flex-col items-center gap-4 max-w-md text-gray-800 dark:text-gray-300';
+  const modalClass = 'w-full sm:w-lg';
+  const contentClass = 'flex flex-col items-center gap-4 text-gray-800 dark:text-gray-300';
   const videoClass = 'w-72 sm:w-96 aspect-square object-cover bg-black rounded-md';
   const hintClass = 'text-sm text-gray-600 dark:text-gray-400 text-center';
   const errorClass = 'text-red-700 dark:text-red-500 text-center';
@@ -151,7 +152,7 @@
 
 <svelte:document onvisibilitychange={handleVisibilityChange} />
 
-<Modal label="QR-Code scannen" onClose={handleClose}>
+<Modal class={modalClass} label="QR-Code scannen" onClose={handleClose}>
   <div class={contentClass}>
     <h2 class="text-xl">QR-Code scannen</h2>
     {#if scannerState === 'Denied'}

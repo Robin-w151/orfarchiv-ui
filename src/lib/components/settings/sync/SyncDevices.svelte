@@ -29,6 +29,10 @@
     'text-xs text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-gray-800',
     'border border-blue-200 dark:border-gray-700 rounded-full',
   ];
+  const statusClass = 'flex items-start gap-2 text-right';
+  const dotClass = 'shrink-0 size-2.5 mt-[0.4375rem] rounded-full';
+  const deviceListClass = 'flex flex-col divide-y divide-gray-200 dark:divide-gray-700';
+  const deviceItemClass = 'flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0';
   const deviceClass = 'flex flex-wrap items-center gap-2 min-w-0';
   const pullButtonClass = 'w-max';
 
@@ -49,6 +53,20 @@
     }
   }
 
+  function getStatusDotClass(status: SyncStatus): string {
+    switch (status.type) {
+      case SyncStatusType.Connected:
+        return 'bg-green-600 dark:bg-green-500';
+      case SyncStatusType.Connecting:
+        return 'bg-amber-500 dark:bg-amber-400';
+      case SyncStatusType.Offline:
+      case SyncStatusType.Disabled:
+        return 'bg-gray-400 dark:bg-gray-500';
+      case SyncStatusType.Error:
+        return 'bg-red-600 dark:bg-red-500';
+    }
+  }
+
   function getTransportLabel(peer: SyncPeer): string {
     return peer.transport === SyncTransportType.Direct ? 'Direkt' : 'Relay';
   }
@@ -56,36 +74,41 @@
 
 <Item noColumn>
   <span>Status</span>
-  <span class="text-right" role="status">{statusText}</span>
+  <span class={statusClass}>
+    <span class={[dotClass, getStatusDotClass(status)]} aria-hidden="true"></span>
+    <span role="status">{statusText}</span>
+  </span>
 </Item>
 <Item>
   <h3>Online-Geräte</h3>
   <p class={hintClass}>Geräte sind nur sichtbar, solange dieser Bereich auf beiden Geräten geöffnet ist.</p>
-</Item>
-{#each peers as peer (peer.peerId)}
-  <Item noColumn>
-    <span class={deviceClass}>
-      <span class="break-all">{peer.deviceName}</span>
-      <span class={badgeClass}>{getTransportLabel(peer)}</span>
-    </span>
-    <Button
-      class={pullButtonClass}
-      size="small"
-      btnType="secondary"
-      ariaLabel="Lesezeichen von {peer.deviceName} abrufen"
-      disabled={isPulling}
-      onclick={() => onPull?.(peer)}
-    >
-      {#if pullingPeerId === peer.peerId}
-        <ConicGradientSpinner class="size-5!" />
-      {/if}
-      <span>Lesezeichen abrufen</span>
-    </Button>
-  </Item>
-{:else}
-  <Item>
+  {#if peers.length > 0}
+    <ul class={deviceListClass}>
+      {#each peers as peer (peer.peerId)}
+        <li class={deviceItemClass}>
+          <span class={deviceClass}>
+            <span class="wrap-anywhere">{peer.deviceName}</span>
+            <span class={badgeClass}>{getTransportLabel(peer)}</span>
+          </span>
+          <Button
+            class={pullButtonClass}
+            size="small"
+            btnType="secondary"
+            ariaLabel="Lesezeichen von {peer.deviceName} abrufen"
+            disabled={isPulling}
+            onclick={() => onPull?.(peer)}
+          >
+            {#if pullingPeerId === peer.peerId}
+              <ConicGradientSpinner class="size-5!" />
+            {/if}
+            <span>Lesezeichen abrufen</span>
+          </Button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
     <p class={hintClass}>
       Keine anderen Geräte gefunden. Öffne auf deinem anderen Gerät ebenfalls Einstellungen → Synchronisierung.
     </p>
-  </Item>
-{/each}
+  {/if}
+</Item>

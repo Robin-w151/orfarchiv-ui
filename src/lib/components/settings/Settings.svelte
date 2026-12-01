@@ -27,9 +27,6 @@
   <div class={gridClass}>
     <div class={columnClass}>
       <General />
-      {#if PUBLIC_SYNC_RELAY_URL}
-        <Sync />
-      {/if}
       <Appearance />
       {#if audioStore.isAvailable}
         <Audio />
@@ -39,6 +36,9 @@
     </div>
     <div class={columnClass}>
       <Sources />
+      {#if PUBLIC_SYNC_RELAY_URL}
+        <Sync />
+      {/if}
       {#if PUBLIC_APP_MODE === 'dev'}
         <Developer />
       {/if}

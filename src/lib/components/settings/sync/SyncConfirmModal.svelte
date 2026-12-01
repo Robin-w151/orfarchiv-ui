@@ -12,11 +12,12 @@
 
   let { title, message, confirmLabel = 'Ja', onConfirm, onCancel }: Props = $props();
 
-  const contentClass = 'flex flex-col gap-4 max-w-md text-gray-800 dark:text-gray-300';
+  const modalClass = 'w-full sm:w-lg';
+  const contentClass = 'flex flex-col gap-4 text-gray-800 dark:text-gray-300';
   const actionsClass = 'flex flex-wrap justify-end gap-2';
 </script>
 
-<Modal label={title} onClose={onCancel}>
+<Modal class={modalClass} label={title} onClose={onCancel}>
   <div class={contentClass}>
     <h2 class="text-xl">{title}</h2>
     <p>{message}</p>

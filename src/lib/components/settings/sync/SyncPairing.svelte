@@ -20,7 +20,8 @@
   let showQrCode = $state(false);
 
   const hintClass = 'text-sm text-gray-600 dark:text-gray-400';
-  const buttonsClass = 'flex flex-wrap gap-2';
+  const buttonsClass = 'grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-2';
+  const buttonClass = 'w-full';
   const secretClass = [
     'flex-1 min-w-0',
     'px-3 py-2',
@@ -80,21 +81,21 @@
 
 <h3>Gerät hinzufügen</h3>
 <div class={buttonsClass}>
-  <Button class="w-max" onclick={handleShareLinkClick}>
+  <Button class={buttonClass} onclick={handleShareLinkClick}>
     <Icon src={Share} theme="outlined" class="size-6" />
     <span>Link teilen</span>
   </Button>
-  <Button class="w-max" btnType="secondary" onclick={handleShowQrCodeClick}>
+  <Button class={buttonClass} onclick={handleShowQrCodeClick}>
     <Icon src={QrCode} theme="outlined" class="size-6" />
     <span>QR-Code anzeigen</span>
   </Button>
   {#if canScanQrCode}
-    <Button class="w-max" btnType="secondary" onclick={() => onScanQrCode?.()}>
+    <Button class={buttonClass} onclick={() => onScanQrCode?.()}>
       <Icon src={Camera} theme="outlined" class="size-6" />
       <span>QR-Code scannen</span>
     </Button>
   {/if}
-  <Button class="w-max" btnType="secondary" onclick={handleToggleSecretClick}>
+  <Button class={buttonClass} onclick={handleToggleSecretClick}>
     <Icon src={showSecret ? EyeSlash : Eye} theme="outlined" class="size-6" />
     <span>{showSecret ? 'Schlüssel verbergen' : 'Schlüssel anzeigen'}</span>
   </Button>

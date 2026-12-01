@@ -3,6 +3,7 @@ import { encode } from 'uqr';
 import { waitForTestReady } from '../shared/waitForTestReady';
 
 export const SYNC_SECTION_TITLE = 'Synchronisierung';
+export const SOURCES_SECTION_TITLE = 'Quellen';
 
 export interface BookmarkSeed {
   id: string;
@@ -42,6 +43,16 @@ export class SettingsPage {
 
   get syncStatus(): Locator {
     return this.syncSection.getByRole('status');
+  }
+
+  get syncStatusDot(): Locator {
+    return this.syncStatus.locator('xpath=preceding-sibling::span[@aria-hidden="true"]');
+  }
+
+  get syncOnlineDevicesItem(): Locator {
+    return this.getListSection(SYNC_SECTION_TITLE).locator('> li', {
+      has: this.page.locator('h3:text-is("Online-Geräte")'),
+    });
   }
 
   get syncDeviceNameInput(): Locator {
@@ -119,6 +130,10 @@ export class SettingsPage {
     await this.page.waitForURL('/settings');
     await this.page.locator('main section header > h2:text-is("Allgemein")').waitFor();
     return this.syncSection.isVisible();
+  }
+
+  async getSectionTitles(): Promise<Array<string>> {
+    return this.page.locator('main section > header > h2').allTextContents();
   }
 
   getSyncPullButton(deviceName: string): Locator {
@@ -215,6 +230,13 @@ export class SettingsPage {
     const viewBox = (await this.syncQrCode.getAttribute('viewBox')) ?? '';
     const path = (await this.syncQrCode.locator('path').getAttribute('d')) ?? '';
     return { size: Number(viewBox.split(' ')[2]), path };
+  }
+
+  async getScrollLock(): Promise<{ html: string; body: string }> {
+    return this.page.evaluate(() => ({
+      html: document.documentElement.style.overflow,
+      body: document.body.style.overflow,
+    }));
   }
 
   async getSyncSecret(): Promise<string | undefined> {

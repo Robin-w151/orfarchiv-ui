@@ -1,3 +1,4 @@
+import SyncConfirmModal from '#lib/components/settings/sync/SyncConfirmModal.svelte';
 import SyncQrCode from '#lib/components/settings/sync/SyncQrCode.svelte';
 import SyncView from '#lib/components/settings/sync/SyncView.svelte';
 
@@ -58,10 +59,24 @@ PullRunning.args = { ...syncOnArgs, peers, pullingPeerId: peers[0].peerId };
 export const Connecting = Template.bind({});
 Connecting.args = { ...syncOnArgs, status: { type: 'Connecting' } };
 
+export const Offline = Template.bind({});
+Offline.args = { ...syncOnArgs, status: { type: 'Offline' } };
+
 export const RoomFull = Template.bind({});
 RoomFull.args = { ...syncOnArgs, status: { type: 'Error', code: 'RoomFull' } };
 
 export const QrCode = () => ({
   Component: SyncQrCode,
   props: { link: syncOnArgs.link, onClose: () => console.log('Close QR code.') },
+});
+
+export const ConfirmJoin = () => ({
+  Component: SyncConfirmModal,
+  props: {
+    title: 'Mit diesem Schlüssel synchronisieren?',
+    message:
+      'Dieses Gerät wird mit den Geräten verbunden, die diesen Schlüssel verwenden. Deine Lesezeichen bleiben erhalten.',
+    onConfirm: () => console.log('Confirm.'),
+    onCancel: () => console.log('Cancel.'),
+  },
 });

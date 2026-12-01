@@ -11,11 +11,12 @@
 
   const qrCode = $derived(createQrCode(link));
 
+  const modalClass = 'w-full sm:w-lg';
   const contentClass = 'flex flex-col items-center gap-4 text-gray-800 dark:text-gray-300';
   const qrClass = 'size-64 sm:size-80 rounded-md';
 </script>
 
-<Modal label="QR-Code" {onClose}>
+<Modal class={modalClass} label="QR-Code" {onClose}>
   <div class={contentClass}>
     <h2 class="text-xl">QR-Code</h2>
     <svg

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Browser, type BrowserContext } from '@playwright/test';
 import jsQR from 'jsqr';
 import { test } from '../fixtures';
-import { SettingsPage, type BookmarkSeed } from '../pages/settings.page';
+import { SettingsPage, SOURCES_SECTION_TITLE, SYNC_SECTION_TITLE, type BookmarkSeed } from '../pages/settings.page';
 import { waitForTestReady } from '../shared/waitForTestReady';
 
 const story = (id: string, title: string, isViewed = 0): BookmarkSeed => ({
@@ -14,6 +14,11 @@ const story = (id: string, title: string, isViewed = 0): BookmarkSeed => ({
   isBookmarked: 1,
   isViewed,
 });
+
+async function expectScrollReleased(settingsPage: SettingsPage): Promise<void> {
+  await expect(settingsPage.dialog).toHaveCount(0);
+  await expect.poll(() => settingsPage.getScrollLock()).toEqual({ html: '', body: '' });
+}
 
 function uniqueName(prefix: string): string {
   return `${prefix} ${randomUUID().slice(0, 6)}`;
@@ -144,6 +149,7 @@ test.describe('Sync', () => {
     await expect(deviceB.settingsPage.dialog).toContainText('Mit diesem Schlüssel synchronisieren?');
     await deviceB.settingsPage.dialogConfirmButton.click();
     await expect(deviceB.settingsPage.dialog).toBeHidden();
+    await expectScrollReleased(deviceB.settingsPage);
     expect(await deviceB.page.evaluate(() => location.hash)).toBe('');
     expect(await deviceB.settingsPage.getSyncSecret()).toBe(secret);
     await deviceB.settingsPage.setSyncDeviceName(nameB);
@@ -215,6 +221,7 @@ test.describe('Sync', () => {
     await expect(settingsPage.dialog).toContainText('aktuelle Synchronisierungsgruppe');
     await settingsPage.dialogCancelButton.click();
     await expect(settingsPage.dialog).toBeHidden();
+    await expectScrollReleased(settingsPage);
     expect(await settingsPage.getSyncSecret()).toBe(secret);
     expect(await page.evaluate(() => location.hash)).toBe('');
   });
@@ -240,6 +247,79 @@ test.describe('Sync', () => {
     expect(await page.evaluate(() => location.hash)).toBe('');
   });
 
+  test('creates a new secret after confirming and keeps it when cancelled', async ({ settingsPage }) => {
+    const secret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.syncCreateSecretButton.click();
+    await expect(settingsPage.dialog).toContainText('Neuen Schlüssel erstellen?');
+    await settingsPage.dialogCancelButton.click();
+    await expectScrollReleased(settingsPage);
+    expect(await settingsPage.getSyncSecret()).toBe(secret);
+
+    await settingsPage.syncCreateSecretButton.click();
+    await settingsPage.dialogConfirmButton.click();
+    await expectScrollReleased(settingsPage);
+    const newSecret = await settingsPage.getSyncSecret();
+    expect(newSecret).toMatch(/^[0-9a-f-]{36}$/);
+    expect(newSecret).not.toBe(secret);
+  });
+
+  test('keeps the secret when ending sync is cancelled', async ({ settingsPage }) => {
+    const secret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.syncEndButton.click();
+    await expect(settingsPage.dialog).toContainText('Synchronisierung beenden?');
+    await settingsPage.dialogCancelButton.click();
+    await expectScrollReleased(settingsPage);
+    expect(await settingsPage.getSyncSecret()).toBe(secret);
+  });
+
+  test('shows the join dialog across the full width of a small screen', async ({ page, settingsPage }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await settingsPage.openSite(`/settings#sync=${randomUUID()}`);
+
+    await expect(settingsPage.dialog).toContainText('Mit diesem Schlüssel synchronisieren?');
+    await expect
+      .poll(async () => (await settingsPage.dialog.boundingBox())?.width)
+      .toBeGreaterThanOrEqual(375 - 2 * 16 - 1);
+
+    await settingsPage.dialogConfirmButton.click();
+    await expectScrollReleased(settingsPage);
+  });
+
+  test('renders the section after the sources', async ({ settingsPage }) => {
+    const titles = await settingsPage.getSectionTitles();
+    expect(titles.indexOf(SYNC_SECTION_TITLE)).toBe(titles.indexOf(SOURCES_SECTION_TITLE) + 1);
+  });
+
+  test('shows the status with a decorative dot and the devices in one item', async ({
+    browser,
+    baseURL,
+    settingsPage,
+  }) => {
+    const secret = randomUUID();
+    const nameB = uniqueName('Gerät B');
+    await settingsPage.setSyncSettings({ secret, deviceName: uniqueName('Gerät A') });
+    await settingsPage.reloadSite();
+
+    await expect(settingsPage.syncStatus).toHaveText('Verbunden');
+    await expect(settingsPage.syncStatusDot).toHaveAttribute('aria-hidden', 'true');
+    await expect(settingsPage.syncOnlineDevicesItem).toContainText('Keine anderen Geräte gefunden.');
+
+    const device = await openDevice(browser, baseURL);
+    await device.settingsPage.setSyncSettings({ secret, deviceName: nameB });
+    await device.settingsPage.openSite();
+
+    await expect(
+      settingsPage.syncOnlineDevicesItem.getByRole('button', { name: `Lesezeichen von ${nameB} abrufen` }),
+    ).toBeVisible();
+    await expect(settingsPage.syncOnlineDevicesItem).not.toContainText('Keine anderen Geräte gefunden.');
+  });
+
   test('ends sync and keeps bookmarks', async ({ page, settingsPage }) => {
     const sockets = settingsPage.trackRelaySockets();
     await settingsPage.seedBookmarks([story('1', 'Bleibt erhalten')]);
@@ -255,6 +335,7 @@ test.describe('Sync', () => {
 
     await expect(settingsPage.syncCreateSecretButton).toBeVisible();
     expect(await settingsPage.getSyncSecret()).toBeUndefined();
+    await expectScrollReleased(settingsPage);
     await expect.poll(() => sockets.every((socket) => socket.isClosed())).toBe(true);
     expect(await settingsPage.getBookmarkIds()).toEqual(bookmarkIds);
   });
@@ -277,6 +358,7 @@ test.describe('Sync', () => {
 
       await dialog.getByRole('button', { name: 'Schließen' }).click();
       await expect(dialog).toBeHidden();
+      await expectScrollReleased(settingsPage);
     });
 
     test('pairs via the in-app scanner and ignores other codes', async ({ page, settingsPage }) => {
@@ -304,6 +386,7 @@ test.describe('Sync', () => {
       await expect(settingsPage.syncDeviceNameInput).toBeVisible();
       expect(await settingsPage.getSyncSecret()).toBe(secret);
       expect(await page.evaluate(() => location.hash)).toBe('');
+      await expectScrollReleased(settingsPage);
     });
 
     test('scans a bare secret while sync is on', async ({ settingsPage }) => {
@@ -319,6 +402,7 @@ test.describe('Sync', () => {
       await expect(confirmation).toContainText('aktuelle Synchronisierungsgruppe');
       await confirmation.getByRole('button', { name: 'Ja', exact: true }).click();
       await expect.poll(() => settingsPage.getSyncSecret()).toBe(secret);
+      await expectScrollReleased(settingsPage);
     });
 
     test('stops the camera when the scanner closes or the page is hidden', async ({ page, settingsPage }) => {
@@ -345,6 +429,7 @@ test.describe('Sync', () => {
       await scanner.getByRole('button', { name: 'Schließen' }).click();
       await expect(scanner).toBeHidden();
       expect(await settingsPage.getCameraTrackStates()).toEqual(['ended', 'ended']);
+      await expectScrollReleased(settingsPage);
     });
 
     test('shows a message when camera access is denied', async ({ page, settingsPage }) => {
