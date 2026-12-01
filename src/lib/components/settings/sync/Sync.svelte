@@ -1,0 +1,192 @@
+<script lang="ts">
+  import { goto } from '$app/navigation';
+  import { resolve } from '$app/paths';
+  import { NOTIFICATION_BOOKMARK_TIMEOUT } from '#lib/configs/client.ts';
+  import { BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
+  import type { SyncPeer } from '#lib/models/sync.ts';
+  import bookmarkSync from '#lib/services/sync/bookmarkSyncService.ts';
+  import type { BookmarkPullResult } from '#lib/services/sync/bookmarkSync.ts';
+  import syncClient from '#lib/services/sync/syncClient.ts';
+  import { createSyncLink, parseSyncFragment, SyncFragmentType } from '#lib/services/sync/syncLink.ts';
+  import notifications from '#lib/stores/notifications.ts';
+  import syncPeers from '#lib/stores/syncPeers.ts';
+  import syncSettings from '#lib/stores/syncSettings.ts';
+  import syncStatus from '#lib/stores/syncStatus.ts';
+  import { Cause, Effect, Exit, Option, Result } from 'effect';
+  import { onMount } from 'svelte';
+  import SyncConfirmModal from './SyncConfirmModal.svelte';
+  import SyncView from './SyncView.svelte';
+
+  type Confirmation =
+    { readonly type: 'Join'; readonly secret: string } | { readonly type: 'Renew' } | { readonly type: 'End' };
+
+  const notificationOptions = { forceAppNotification: true, timeoutInMs: NOTIFICATION_BOOKMARK_TIMEOUT };
+
+  let origin = $state('');
+  let pullingPeerId = $state<string>();
+  let confirmation = $state<Confirmation>();
+
+  const syncEnabled = $derived(!!$syncSettings.secret);
+  const link = $derived($syncSettings.secret && origin ? createSyncLink(origin, $syncSettings.secret) : undefined);
+
+  $effect(() => {
+    if (!syncEnabled) {
+      return;
+    }
+    return syncClient.acquire();
+  });
+
+  onMount(() => {
+    origin = location.origin;
+    handleFragment();
+  });
+
+  function handleFragment(): void {
+    const fragment = parseSyncFragment(location.hash);
+    if (fragment.type === SyncFragmentType.None) {
+      return;
+    }
+    void removeFragment();
+
+    if (fragment.type === SyncFragmentType.Invalid) {
+      notifications.notify(
+        'Ungültiger Link',
+        'Der Synchronisierungslink enthält keinen gültigen Schlüssel.',
+        notificationOptions,
+      );
+    } else if (fragment.secret === $syncSettings.secret) {
+      notifications.notify(
+        'Bereits verbunden',
+        'Dieses Gerät verwendet diesen Schlüssel bereits.',
+        notificationOptions,
+      );
+    } else {
+      confirmation = { type: 'Join', secret: fragment.secret };
+    }
+  }
+
+  async function removeFragment(): Promise<void> {
+    await goto(resolve('/settings'), { replace: true, shallow: true });
+  }
+
+  function handleCreateSecret(): void {
+    syncSettings.generateSecret();
+  }
+
+  function handleJoinSecret(value: string): boolean {
+    return Result.isSuccess(syncSettings.setSecret(value));
+  }
+
+  function handleDeviceNameChange(name: string): void {
+    syncSettings.setDeviceName(name);
+  }
+
+  async function handlePull(peer: SyncPeer): Promise<void> {
+    if (pullingPeerId) {
+      return;
+    }
+
+    pullingPeerId = peer.peerId;
+    const exit = await Effect.runPromiseExit(bookmarkSync.pullBookmarks(peer.peerId));
+    pullingPeerId = undefined;
+
+    if (Exit.isSuccess(exit)) {
+      notifications.notify('Lesezeichen abgerufen', getPullResultText(exit.value), notificationOptions);
+    } else {
+      const reason = Option.getOrUndefined(Cause.findErrorOption(exit.cause))?.reason;
+      notifications.notify('Abrufen fehlgeschlagen', getPullErrorText(peer, reason), notificationOptions);
+    }
+  }
+
+  function getPullResultText({ added, markedViewed, skippedInvalid }: BookmarkPullResult): string {
+    const parts = [
+      added > 0 && `${added} hinzugefügt`,
+      markedViewed > 0 && `${markedViewed} als gelesen markiert`,
+      skippedInvalid > 0 && `${skippedInvalid} ungültig übersprungen`,
+    ].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : 'Bereits aktuell';
+  }
+
+  function getPullErrorText(peer: SyncPeer, reason?: BookmarkPullErrorReason): string {
+    switch (reason) {
+      case BookmarkPullErrorReasons.timeout:
+        return `${peer.deviceName} hat nicht rechtzeitig geantwortet.`;
+      case BookmarkPullErrorReasons.peerLeft:
+        return `${peer.deviceName} ist nicht mehr verbunden.`;
+      case BookmarkPullErrorReasons.mergeFailed:
+        return 'Die Lesezeichen konnten nicht gespeichert werden.';
+      default:
+        return 'Die Übertragung ist fehlgeschlagen.';
+    }
+  }
+
+  function handleRenewSecret(): void {
+    confirmation = { type: 'Renew' };
+  }
+
+  function handleEndSync(): void {
+    confirmation = { type: 'End' };
+  }
+
+  function handleConfirm(): void {
+    const current = confirmation;
+    confirmation = undefined;
+
+    switch (current?.type) {
+      case 'Join':
+        syncSettings.setSecret(current.secret);
+        break;
+      case 'Renew':
+        syncSettings.generateSecret();
+        break;
+      case 'End':
+        syncSettings.clearSecret();
+        break;
+    }
+  }
+
+  function handleCancel(): void {
+    confirmation = undefined;
+  }
+</script>
+
+<svelte:window onhashchange={handleFragment} />
+
+<SyncView
+  settings={$syncSettings}
+  status={$syncStatus}
+  peers={$syncPeers}
+  {link}
+  {pullingPeerId}
+  onCreateSecret={handleCreateSecret}
+  onJoinSecret={handleJoinSecret}
+  onDeviceNameChange={handleDeviceNameChange}
+  onPull={handlePull}
+  onRenewSecret={handleRenewSecret}
+  onEndSync={handleEndSync}
+/>
+
+{#if confirmation?.type === 'Join'}
+  <SyncConfirmModal
+    title="Mit diesem Schlüssel synchronisieren?"
+    message={$syncSettings.secret
+      ? 'Dieses Gerät verlässt dabei seine aktuelle Synchronisierungsgruppe. Deine Lesezeichen bleiben erhalten.'
+      : 'Dieses Gerät wird mit den Geräten verbunden, die diesen Schlüssel verwenden. Deine Lesezeichen bleiben erhalten.'}
+    onConfirm={handleConfirm}
+    onCancel={handleCancel}
+  />
+{:else if confirmation?.type === 'Renew'}
+  <SyncConfirmModal
+    title="Neuen Schlüssel erstellen?"
+    message="Andere Geräte müssen neu verbunden werden."
+    onConfirm={handleConfirm}
+    onCancel={handleCancel}
+  />
+{:else if confirmation?.type === 'End'}
+  <SyncConfirmModal
+    title="Synchronisierung beenden?"
+    message="Der Schlüssel wird von diesem Gerät entfernt. Deine Lesezeichen bleiben erhalten."
+    onConfirm={handleConfirm}
+    onCancel={handleCancel}
+  />
+{/if}

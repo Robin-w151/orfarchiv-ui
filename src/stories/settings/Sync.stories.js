@@ -1,0 +1,59 @@
+import SyncView from '#lib/components/settings/sync/SyncView.svelte';
+
+const secret = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+const connectedSince = Date.UTC(2026, 0, 1);
+const peers = [
+  { peerId: 'peer-pixel', deviceName: 'Android · Chrome', transport: 'direct', connectedSince },
+  { peerId: 'peer-macbook', deviceName: 'macOS · Safari', transport: 'relay', connectedSince },
+];
+
+const args = {
+  settings: { deviceName: 'Linux · Firefox' },
+  status: { type: 'Disabled' },
+  peers: [],
+  link: undefined,
+  pullingPeerId: undefined,
+  onCreateSecret: () => console.log('Create secret.'),
+  onJoinSecret: (value) => {
+    console.log(`Join secret ${value}.`);
+    return false;
+  },
+  onDeviceNameChange: (name) => console.log(`Change device name to ${name}.`),
+  onPull: (peer) => console.log(`Pull bookmarks from ${peer.deviceName}.`),
+  onRenewSecret: () => console.log('Renew secret.'),
+  onEndSync: () => console.log('End sync.'),
+};
+
+const syncOnArgs = {
+  settings: { secret, deviceName: 'Linux · Firefox' },
+  status: { type: 'Connected' },
+  link: `https://orfarchiv.news/settings#sync=${secret}`,
+};
+
+export default {
+  title: 'Settings/Sync',
+  component: SyncView,
+  args,
+};
+
+const Template = (args) => ({
+  Component: SyncView,
+  props: args,
+});
+
+export const Off = Template.bind({});
+
+export const OnEmpty = Template.bind({});
+OnEmpty.args = { ...syncOnArgs };
+
+export const OnWithDevices = Template.bind({});
+OnWithDevices.args = { ...syncOnArgs, peers };
+
+export const PullRunning = Template.bind({});
+PullRunning.args = { ...syncOnArgs, peers, pullingPeerId: peers[0].peerId };
+
+export const Connecting = Template.bind({});
+Connecting.args = { ...syncOnArgs, status: { type: 'Connecting' } };
+
+export const RoomFull = Template.bind({});
+RoomFull.args = { ...syncOnArgs, status: { type: 'Error', code: 'RoomFull' } };

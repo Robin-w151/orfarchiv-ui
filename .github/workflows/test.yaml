@@ -30,6 +30,7 @@ jobs:
         run: npx playwright test
         env:
           TEST_BASE_URL: ${{ github.event.deployment_status.target_url || github.event.inputs.URL || 'https://orfarchiv.news' }}
+          TEST_SYNC_REQUIRED: 'true'
       - name: Upload test results
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         if: ${{ !cancelled() }}
