@@ -9,6 +9,7 @@
     value?: string;
     tag?: string;
     placeholder?: string;
+    maxlength?: number;
     shortcutKeys?: Array<string>;
     onValueChange?: (value?: string) => void;
     onTagRemove?: () => void;
@@ -24,6 +25,7 @@
     value = $bindable(''),
     tag,
     placeholder,
+    maxlength = 256,
     shortcutKeys,
     onValueChange,
     onTagRemove,
@@ -108,7 +110,7 @@
     bind:value
     bind:this={inputRef}
     {placeholder}
-    maxlength="256"
+    {maxlength}
     onkeydown={handleKeydown}
     onchange={(event) => onchange?.(value, event)}
     onfocus={handleFocus}

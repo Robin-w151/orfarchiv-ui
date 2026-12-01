@@ -80,3 +80,32 @@ export class EmbeddingError extends Data.TaggedError('EmbeddingError')<{
   type: EmbeddingErrorType;
   cause?: unknown;
 }> {}
+
+// Sync
+export class InvalidSyncSecretError extends Data.TaggedError('InvalidSyncSecretError')<{
+  message: string;
+}> {}
+export const SyncDecryptErrorReasons = Object.freeze({
+  invalidEncoding: 'invalid-encoding',
+  tooShort: 'too-short',
+  authenticationFailed: 'authentication-failed',
+} as const);
+export type SyncDecryptErrorReason = (typeof SyncDecryptErrorReasons)[keyof typeof SyncDecryptErrorReasons];
+export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
+  reason: SyncDecryptErrorReason;
+  cause?: unknown;
+}> {}
+export class SyncFrameDecodeError extends Data.TaggedError('SyncFrameDecodeError')<{
+  cause?: unknown;
+}> {}
+export const BookmarkPullErrorReasons = Object.freeze({
+  timeout: 'Timeout',
+  peerLeft: 'PeerLeft',
+  transferFailed: 'TransferFailed',
+  mergeFailed: 'MergeFailed',
+} as const);
+export type BookmarkPullErrorReason = (typeof BookmarkPullErrorReasons)[keyof typeof BookmarkPullErrorReasons];
+export class BookmarkPullError extends Data.TaggedError('BookmarkPullError')<{
+  reason: BookmarkPullErrorReason;
+  cause?: unknown;
+}> {}
