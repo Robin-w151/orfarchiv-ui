@@ -348,14 +348,14 @@ test.describe('Sync', () => {
     });
 
     test('shows a message when camera access is denied', async ({ page, settingsPage }) => {
+      await settingsPage.mockCamera({ denyPermission: true });
+      await settingsPage.reloadSite();
       const consoleErrors: Array<string> = [];
       page.on('console', (message) => {
         if (message.type() === 'error' || message.type() === 'warning') {
           consoleErrors.push(message.text());
         }
       });
-      await settingsPage.mockCamera({ denyPermission: true });
-      await settingsPage.reloadSite();
 
       await settingsPage.syncScanQrCodeButton.click();
 
