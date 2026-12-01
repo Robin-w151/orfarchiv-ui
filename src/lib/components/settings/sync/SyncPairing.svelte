@@ -6,7 +6,7 @@
   import { Camera, ClipboardDocument, Eye, EyeSlash, QrCode, Share } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
   import SyncQrCode from './SyncQrCode.svelte';
-  import { syncButtonGridClass, syncPrimaryButtonClass, syncSecondaryButtonClass } from './syncStyles.ts';
+  import { syncButtonGridClass, syncButtonClass } from './syncStyles.ts';
 
   interface Props {
     secret: string;
@@ -80,21 +80,21 @@
 
 <h3>Gerät hinzufügen</h3>
 <div class={syncButtonGridClass}>
-  <Button class={syncPrimaryButtonClass} onclick={handleShareLinkClick}>
+  <Button class={syncButtonClass} onclick={handleShareLinkClick}>
     <Icon src={Share} theme="outlined" class="size-6" />
     <span>Link teilen</span>
   </Button>
-  <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={handleShowQrCodeClick}>
+  <Button class={syncButtonClass} btnType="secondary" onclick={handleShowQrCodeClick}>
     <Icon src={QrCode} theme="outlined" class="size-6" />
     <span>QR-Code anzeigen</span>
   </Button>
   {#if canScanQrCode}
-    <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={() => onScanQrCode?.()}>
+    <Button class={syncButtonClass} btnType="secondary" onclick={() => onScanQrCode?.()}>
       <Icon src={Camera} theme="outlined" class="size-6" />
       <span>QR-Code scannen</span>
     </Button>
   {/if}
-  <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={handleToggleSecretClick}>
+  <Button class={syncButtonClass} btnType="secondary" onclick={handleToggleSecretClick}>
     <Icon src={showSecret ? EyeSlash : Eye} theme="outlined" class="size-6" />
     <span>{showSecret ? 'Schlüssel verbergen' : 'Schlüssel anzeigen'}</span>
   </Button>

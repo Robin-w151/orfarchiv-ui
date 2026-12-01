@@ -5,7 +5,7 @@
   import Label from '#lib/components/shared/controls/Label.svelte';
   import { Camera } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
-  import { syncButtonGridClass, syncPrimaryButtonClass, syncSecondaryButtonClass } from './syncStyles.ts';
+  import { syncButtonGridClass, syncButtonClass } from './syncStyles.ts';
 
   interface Props {
     canScanQrCode?: boolean;
@@ -44,12 +44,12 @@
 <Item>
   <p>Synchronisiere Lesezeichen zwischen deinen Geräten – ohne Konto, Ende-zu-Ende-verschlüsselt.</p>
   <div class={syncButtonGridClass}>
-    <Button class={syncPrimaryButtonClass} onclick={handleCreateClick}>Neuen Schlüssel erstellen</Button>
-    <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={handleShowJoinFormClick}>
+    <Button class={syncButtonClass} onclick={handleCreateClick}>Neuen Schlüssel erstellen</Button>
+    <Button class={syncButtonClass} btnType="secondary" onclick={handleShowJoinFormClick}>
       Mit vorhandenem Schlüssel verbinden
     </Button>
     {#if canScanQrCode}
-      <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={() => onScanQrCode?.()}>
+      <Button class={syncButtonClass} btnType="secondary" onclick={() => onScanQrCode?.()}>
         <Icon src={Camera} theme="outlined" class="size-6" />
         <span>QR-Code scannen</span>
       </Button>

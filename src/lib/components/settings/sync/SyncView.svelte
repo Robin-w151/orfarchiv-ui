@@ -11,7 +11,7 @@
   import SyncDevices from './SyncDevices.svelte';
   import SyncPairing from './SyncPairing.svelte';
   import SyncSetup from './SyncSetup.svelte';
-  import { syncButtonGridClass, syncPrimaryButtonClass } from './syncStyles.ts';
+  import { syncButtonGridClass, syncButtonClass } from './syncStyles.ts';
 
   interface Props {
     settings: SyncSettings;
@@ -51,7 +51,6 @@
   const dangerButtonClass = [
     'flex justify-center gap-1',
     'px-3 py-2 w-full',
-    'border border-transparent',
     'text-white bg-red-700 hover:bg-red-600',
     'rounded-md hover:shadow-lg focus:shadow-lg transition',
     'focus:outline-(length:--oa-outline-width) outline-offset-2 outline-(--oa-outline-color-light)',
@@ -98,7 +97,7 @@
       <Item>
         <h3>Schlüssel verwalten</h3>
         <div class={syncButtonGridClass}>
-          <Button class={syncPrimaryButtonClass} onclick={() => onRenewSecret?.()}>Neuen Schlüssel erstellen</Button>
+          <Button class={syncButtonClass} onclick={() => onRenewSecret?.()}>Neuen Schlüssel erstellen</Button>
           <Button class={dangerButtonClass} customStyle onclick={() => onEndSync?.()}>Synchronisierung beenden</Button>
         </div>
       </Item>
