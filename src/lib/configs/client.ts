@@ -63,6 +63,10 @@ export const SYNC_RECONNECT_MIN_DELAY_MS = 1_000;
 export const SYNC_RECONNECT_MAX_DELAY_MS = 30_000;
 export const SYNC_RELAY_SEND_RATE_PER_SECOND = 40;
 export const SYNC_BYE_TIMEOUT_MS = 250;
+export const SYNC_WEBRTC_CONNECT_TIMEOUT_MS = 5_000;
+export const SYNC_WEBRTC_DISCONNECT_GRACE_MS = 3_000;
+export const SYNC_DATACHANNEL_BUFFER_HIGH_BYTES = 1024 * 1024;
+export const SYNC_DATACHANNEL_LABEL = 'orfarchiv-sync';
 
 // AI
 export const AI_MODEL_DEFAULT = 'gemini-3.5-flash-lite' satisfies AiModel;

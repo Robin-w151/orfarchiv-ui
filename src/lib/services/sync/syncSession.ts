@@ -156,13 +156,10 @@ export function createSyncSession({
     if (disposed) {
       return false;
     }
-    for (const frame of toFrames(kind, body)) {
-      const payload = await Effect.runPromise(encodeFrame(keys, frame, peerId, to));
-      if (disposed || !transport.send(to, payload)) {
-        return false;
-      }
-    }
-    return true;
+    const payloads = await Promise.all(
+      toFrames(kind, body).map((frame) => Effect.runPromise(encodeFrame(keys, frame, peerId, to))),
+    );
+    return !disposed && payloads.every((payload) => transport.send(to, payload));
   }
 
   function setDeviceName(name: string) {

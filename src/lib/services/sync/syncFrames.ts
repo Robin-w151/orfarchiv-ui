@@ -14,6 +14,7 @@ import { decrypt, encrypt, randomId } from './syncCrypto';
 export const SyncFrameKind = {
   Hello: 'hello',
   Bye: 'bye',
+  Signal: 'signal',
 } as const;
 export type SyncFrameKind = (typeof SyncFrameKind)[keyof typeof SyncFrameKind];
 

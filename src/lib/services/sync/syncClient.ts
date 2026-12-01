@@ -1,5 +1,5 @@
 import { browser } from '$app/env';
-import { PUBLIC_SYNC_RELAY_URL } from '$app/env/public';
+import { PUBLIC_SYNC_RELAY_URL, PUBLIC_SYNC_STUN_URL } from '$app/env/public';
 import { SYNC_BYE_TIMEOUT_MS, SYNC_RECONNECT_MAX_DELAY_MS, SYNC_RECONNECT_MIN_DELAY_MS } from '#lib/configs/client.ts';
 import {
   SyncErrorCode,
@@ -12,12 +12,14 @@ import {
 import syncSettings from '#lib/stores/syncSettings.ts';
 import { RelayCloseCode, RelayErrorCode } from '#common/relay/relay.constants.ts';
 import { Effect, Exit } from 'effect';
-import { Subject, take, type Subscription } from 'rxjs';
+import { Subject, combineLatest, take, type Subscription } from 'rxjs';
 import { writable, type Readable } from 'svelte/store';
 import { createRelayTransport, type RelayTransport, type RelayTransportClose } from './relayTransport';
 import { deriveSyncKeys, randomId } from './syncCrypto';
-import type { SyncMessage } from './syncFrames';
+import { SyncFrameKind, type SyncMessage } from './syncFrames';
 import { createSyncSession, type SyncSession } from './syncSession';
+import { createSyncTransportRouter, type SyncTransportRouter } from './syncTransportRouter';
+import { createWebRtcTransport, getIceServers } from './webRtcTransport';
 
 export interface SyncClientEnvironment {
   readonly relayUrl: string | undefined;
@@ -26,11 +28,14 @@ export interface SyncClientEnvironment {
   readonly isVisible: () => boolean;
   readonly isOnline: () => boolean;
   readonly subscribeConditions: (onChange: () => void) => () => void;
+  readonly createPeerConnection?: (configuration: RTCConfiguration) => RTCPeerConnection;
+  readonly iceServers?: ReadonlyArray<RTCIceServer>;
   readonly random?: () => number;
 }
 
 interface Connection {
   readonly transport: RelayTransport;
+  readonly router: SyncTransportRouter;
   readonly session: SyncSession;
   readonly subscriptions: Array<Subscription>;
 }
@@ -51,7 +56,16 @@ function terminalError({ code, error }: RelayTransportClose) {
 }
 
 export function createSyncClient(environment: SyncClientEnvironment) {
-  const { relayUrl, settings: settingsStore, createWebSocket, isVisible, isOnline, subscribeConditions } = environment;
+  const {
+    relayUrl,
+    settings: settingsStore,
+    createWebSocket,
+    isVisible,
+    isOnline,
+    subscribeConditions,
+    createPeerConnection,
+    iceServers = [],
+  } = environment;
   const random = environment.random ?? Math.random;
   const status = writable<SyncStatus>({ type: SyncStatusType.Disabled });
   const peers = writable<Array<SyncPeer>>([]);
@@ -156,22 +170,39 @@ export function createSyncClient(environment: SyncClientEnvironment) {
 
     const peerId = randomId();
     const transport = createRelayTransport({ url: relayUrl, roomId: keys.roomId, peerId, createWebSocket });
+    const direct = createPeerConnection
+      ? createWebRtcTransport({
+          iceServers,
+          createPeerConnection,
+          sendSignal: (to, signal) => session.send(to, SyncFrameKind.Signal, signal),
+        })
+      : undefined;
+    const router = createSyncTransportRouter({ peerId, relay: transport, direct });
     const session = createSyncSession({
-      transport,
+      transport: router,
       relayPeers: transport.onPeers,
       keys,
       peerId,
       deviceName: settings?.deviceName ?? '',
     });
-    const current: Connection = { transport, session, subscriptions: [] };
+    const current: Connection = { transport, router, session, subscriptions: [] };
     connection = current;
     current.subscriptions.push(
       transport.onPeers.pipe(take(1)).subscribe(() => {
         attempt = 0;
         status.set({ type: SyncStatusType.Connected });
       }),
-      session.peers.subscribe((list) => peers.set(list)),
-      session.messages.subscribe((message) => messages.next(message)),
+      session.peers.subscribe((list) => router.setPeers(list.map((peer) => peer.peerId))),
+      combineLatest([session.peers, router.transports]).subscribe(([list, transports]) =>
+        peers.set(list.map((peer) => ({ ...peer, transport: transports.get(peer.peerId) ?? peer.transport }))),
+      ),
+      session.messages.subscribe((message) => {
+        if (message.kind === SyncFrameKind.Signal) {
+          router.handleSignal(message.from, message.body);
+        } else {
+          messages.next(message);
+        }
+      }),
       transport.onClose.subscribe((close) => handleClose(current, secret, close)),
     );
   }
@@ -194,6 +225,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     }
     teardown(closed);
     connection = undefined;
+    closed.router.close();
     closed.session.dispose();
 
     error = terminalError(close);
@@ -227,6 +259,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     }
     teardown(current);
     void Promise.race([current.session.sayBye(), delay(SYNC_BYE_TIMEOUT_MS)]).finally(() => {
+      current.router.close();
       current.transport.close();
       current.session.dispose();
     });
@@ -266,6 +299,9 @@ function createBrowserEnvironment(): SyncClientEnvironment {
     createWebSocket: (url) => new WebSocket(url),
     isVisible: () => document.visibilityState === 'visible',
     isOnline: () => navigator.onLine,
+    createPeerConnection:
+      typeof RTCPeerConnection === 'function' ? (configuration) => new RTCPeerConnection(configuration) : undefined,
+    iceServers: getIceServers(browser ? PUBLIC_SYNC_STUN_URL : undefined),
     subscribeConditions: (onChange) => {
       document.addEventListener('visibilitychange', onChange);
       window.addEventListener('online', onChange);

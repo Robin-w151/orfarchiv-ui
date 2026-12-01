@@ -4,7 +4,9 @@ import type { SyncPeer, SyncSettings, SyncStatus } from '#lib/models/sync.ts';
 import { Result } from 'effect';
 import { get, writable } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeNetwork } from './fakePeerConnection';
 import { createSyncClient, getReconnectDelay, type SyncClientEnvironment } from './syncClient';
+import type { SyncMessage } from './syncFrames';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
@@ -56,6 +58,7 @@ class FakeSocket extends EventTarget {
 class FakeRelay {
   readonly sockets: Array<FakeSocket> = [];
   readonly rooms = new Map<string, Map<string, FakeSocket>>();
+  readonly forwarded: Array<{ from: string; to: string; payload: string }> = [];
   maxPeers = 16;
   running = true;
 
@@ -97,6 +100,7 @@ class FakeRelay {
       this.rooms.set(message.room, room);
       this.broadcast(message.room);
     } else {
+      this.forwarded.push({ from: socket.peerId!, to: message.to, payload: message.payload });
       const target = socket.room ? this.rooms.get(socket.room)?.get(message.to) : undefined;
       target?.serverSend({ type: 'message', from: socket.peerId!, payload: message.payload });
     }
@@ -165,6 +169,8 @@ function createDevice(relay: FakeRelay, settings: SyncSettings, options: Partial
     setCondition,
     listenerCount: () => listeners.size,
     peers: () => get(client.peers).map((peer: SyncPeer) => peer.deviceName),
+    transports: () => get(client.peers).map((peer: SyncPeer) => peer.transport),
+    peerIds: () => get(client.peers).map((peer: SyncPeer) => peer.peerId),
     status: () => get(client.status) as SyncStatus,
   };
 }
@@ -412,5 +418,121 @@ describe('syncClient', () => {
     expect(relay.sockets).toHaveLength(1);
     expect(a.status()).toEqual({ type: 'Error', code });
     release();
+  });
+});
+
+describe('syncClient over WebRTC', () => {
+  function collect(client: ReturnType<typeof createDevice>['client']) {
+    const messages: Array<SyncMessage> = [];
+    client.messages.subscribe((message) => messages.push(message));
+    return messages;
+  }
+
+  it('switches to direct and sends messages over the data channel', async () => {
+    const relay = new FakeRelay();
+    const network = new FakeNetwork();
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
+    const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
+    const received = collect(b.client);
+    const receivedByA = collect(a.client);
+    const releases = [a.client.acquire(), b.client.acquire()];
+
+    await vi.waitFor(() => {
+      expect(a.transports()).toEqual(['direct']);
+      expect(b.transports()).toEqual(['direct']);
+    });
+    expect(network.connections).toHaveLength(2);
+    const relayed = relay.forwarded.length;
+
+    for (let index = 0; index < 5; index++) {
+      await a.client.send(b.sockets[0].peerId!, 'ping', { index, data: 'x'.repeat(20_000) });
+    }
+
+    await vi.waitFor(() => expect(received).toHaveLength(5));
+    expect(received.map((message) => (message.body as { index: number }).index)).toEqual([0, 1, 2, 3, 4]);
+    expect(relay.forwarded).toHaveLength(relayed);
+    expect(received.every((message) => message.kind === 'ping')).toBe(true);
+
+    for (const { payload } of relay.forwarded) {
+      expect(payload).toMatch(/^[A-Za-z0-9_-]+$/);
+      expect(payload).not.toContain('192.168');
+      expect(payload).not.toContain('v=0');
+      expect(payload).not.toContain('candidate');
+    }
+    expect(receivedByA).toEqual([]);
+    releases.forEach((release) => release());
+  });
+
+  it('closes the peer connections when the client disconnects', async () => {
+    const relay = new FakeRelay();
+    const network = new FakeNetwork();
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
+    const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
+    const releases = [a.client.acquire(), b.client.acquire()];
+    await vi.waitFor(() => expect(b.transports()).toEqual(['direct']));
+
+    a.setCondition('visible', false);
+
+    await vi.waitFor(() => expect(network.connections.every((connection) => connection.closed)).toBe(true));
+    await vi.waitFor(() => expect(b.peers()).toEqual([]));
+    releases.forEach((release) => release());
+  });
+
+  it('stays on the relay when the data channel never opens', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    const network = new FakeNetwork({ connects: false });
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
+    const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
+    const received = collect(b.client);
+    const releases = [a.client.acquire(), b.client.acquire()];
+    await vi.waitFor(() => expect(network.connections).toHaveLength(2));
+
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(network.connections.every((connection) => connection.closed)).toBe(true);
+    expect(a.transports()).toEqual(['relay']);
+    expect(b.transports()).toEqual(['relay']);
+
+    await a.client.send(b.sockets[0].peerId!, 'ping', 'over relay');
+    await vi.waitFor(() => expect(received).toEqual([expect.objectContaining({ kind: 'ping', body: 'over relay' })]));
+    releases.forEach((release) => release());
+  });
+
+  it('falls back to the relay when an open data channel closes', async () => {
+    const relay = new FakeRelay();
+    const network = new FakeNetwork();
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
+    const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
+    const received = collect(a.client);
+    const releases = [a.client.acquire(), b.client.acquire()];
+    await vi.waitFor(() => expect(a.transports()).toEqual(['direct']));
+
+    network.connections[0].channels[0].close();
+
+    await vi.waitFor(() => {
+      expect(a.transports()).toEqual(['relay']);
+      expect(b.transports()).toEqual(['relay']);
+    });
+    await b.client.send(a.sockets[0].peerId!, 'ping', 'after fallback');
+    await vi.waitFor(() => expect(received).toHaveLength(1));
+    releases.forEach((release) => release());
+  });
+
+  it('stays on the relay when the other device has no WebRTC', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    const network = new FakeNetwork();
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
+    const b = createDevice(relay, { secret: SECRET, deviceName: 'B' });
+    const releases = [a.client.acquire(), b.client.acquire()];
+    await vi.waitFor(() => expect(a.peers()).toEqual(['B']));
+
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect(a.transports()).toEqual(['relay']);
+    expect(b.transports()).toEqual(['relay']);
+    expect(network.connections.length).toBeLessThanOrEqual(1);
+    releases.forEach((release) => release());
   });
 });
