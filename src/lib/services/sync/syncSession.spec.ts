@@ -303,6 +303,31 @@ describe('syncSession messages', () => {
     }
   });
 
+  it('reports every received chunk of a known peer as activity', async () => {
+    const hub = createHub();
+    const idA = randomId();
+    const idB = randomId();
+    const a = hub.connect(idA, keys, 'A');
+    const sessionB = hub.connect(idB, keys, 'B');
+    const b = watch(sessionB);
+    const activity: Array<{ from: string; kind: string }> = [];
+    sessionB.activity.subscribe((event) => activity.push(event));
+    await vi.waitFor(() => expect(names(b.peers)).toEqual(['A']));
+    activity.length = 0;
+    const stranger = randomId();
+    hub.inject({
+      from: stranger,
+      to: idB,
+      payload: await Effect.runPromise(encodeFrame(keys, toFrames('test', 1)[0], stranger, idB)),
+    });
+    const body = 'x'.repeat(3 * SYNC_CHUNK_BYTES);
+
+    await a.send(idB, 'test', body);
+
+    await vi.waitFor(() => expect(b.messages).toContainEqual({ from: idA, kind: 'test', body }));
+    expect(activity).toEqual(Array.from({ length: 4 }, () => ({ from: idA, kind: 'test' })));
+  });
+
   it('only forwards messages from peers whose hello was received', async () => {
     const hub = createHub();
     const idA = randomId();

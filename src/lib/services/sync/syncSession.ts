@@ -9,6 +9,7 @@ import {
   decodeFrame,
   encodeFrame,
   toFrames,
+  type SyncFrameActivity,
   type SyncMessage,
 } from './syncFrames';
 import type { SyncTransport, SyncTransportFrame } from './syncTransport';
@@ -45,6 +46,7 @@ export function createSyncSession({
 }: SyncSessionOptions) {
   const peers$ = new BehaviorSubject<Array<SyncPeer>>([]);
   const messages$ = new Subject<SyncMessage>();
+  const activity$ = new Subject<SyncFrameActivity>();
   const reassembler = createFrameReassembler();
   const knownRelayPeers = new Set<string>();
   const greeted = new Set<string>();
@@ -95,6 +97,10 @@ export function createSyncSession({
     const exit = await Effect.runPromiseExit(decodeFrame(keys, payload, from, peerId));
     if (disposed || Exit.isFailure(exit)) {
       return;
+    }
+
+    if (peers.has(from)) {
+      activity$.next({ from, kind: exit.value.kind });
     }
 
     const message = reassembler.push(from, exit.value);
@@ -189,11 +195,13 @@ export function createSyncSession({
     peers$.next([]);
     peers$.complete();
     messages$.complete();
+    activity$.complete();
   }
 
   return {
     peers: peers$.asObservable(),
     messages: messages$.asObservable(),
+    activity: activity$.asObservable(),
     send,
     setDeviceName,
     sayBye,

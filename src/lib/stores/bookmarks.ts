@@ -1,6 +1,7 @@
 import { browser } from '$app/env';
 import type { Bookmarks } from '#lib/models/bookmarks.ts';
 import type { Story } from '#lib/models/story.ts';
+import { mergeBookmarks, type BookmarkMergeResult } from '#lib/services/sync/bookmarkSync.ts';
 import { liveQuery } from 'dexie';
 import { writable, type Readable } from 'svelte/store';
 import BookmarksDb from './persistence/bookmarksDb';
@@ -12,6 +13,8 @@ export interface BookmarksStore extends Readable<Bookmarks>, Partial<Bookmarks> 
   removeAllViewed: () => void;
   setIsViewed: (story: Story) => void;
   setIsNotViewed: (story: Story) => void;
+  getAll: () => Promise<Array<Story>>;
+  mergeFromRemote: (stories: ReadonlyArray<Story>) => Promise<BookmarkMergeResult>;
   setTextFilter: (textFilter: string) => void;
   resetAllFilters: () => void;
 }
@@ -60,6 +63,14 @@ function setIsNotViewed(story: Story): void {
   db?.stories.where('id').equals(story.id).modify({ isViewed: 0 });
 }
 
+async function getAll(): Promise<Array<Story>> {
+  return db ? db.stories.toArray() : [];
+}
+
+async function mergeFromRemote(stories: ReadonlyArray<Story>): Promise<BookmarkMergeResult> {
+  return db ? mergeBookmarks(db, stories) : { added: 0, markedViewed: 0 };
+}
+
 function setTextFilter(textFilter: string): void {
   update((bookmarks) => ({ ...bookmarks, textFilter, filteredStories: filterStories(textFilter, bookmarks.stories) }));
 }
@@ -97,6 +108,8 @@ export default {
   removeAllViewed,
   setIsViewed,
   setIsNotViewed,
+  getAll,
+  mergeFromRemote,
   setTextFilter,
   resetAllFilters,
 } as BookmarksStore;

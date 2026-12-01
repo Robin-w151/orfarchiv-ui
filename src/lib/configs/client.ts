@@ -67,6 +67,8 @@ export const SYNC_WEBRTC_CONNECT_TIMEOUT_MS = 5_000;
 export const SYNC_WEBRTC_DISCONNECT_GRACE_MS = 3_000;
 export const SYNC_DATACHANNEL_BUFFER_HIGH_BYTES = 1024 * 1024;
 export const SYNC_DATACHANNEL_LABEL = 'orfarchiv-sync';
+export const SYNC_PULL_TIMEOUT_MS = 20_000;
+export const SYNC_PULL_NOTIFICATION_INTERVAL_MS = 10_000;
 
 // AI
 export const AI_MODEL_DEFAULT = 'gemini-3.5-flash-lite' satisfies AiModel;

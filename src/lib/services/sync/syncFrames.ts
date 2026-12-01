@@ -15,6 +15,8 @@ export const SyncFrameKind = {
   Hello: 'hello',
   Bye: 'bye',
   Signal: 'signal',
+  SyncRequest: 'sync-request',
+  SyncResponse: 'sync-response',
 } as const;
 export type SyncFrameKind = (typeof SyncFrameKind)[keyof typeof SyncFrameKind];
 
@@ -38,6 +40,11 @@ export interface SyncMessage {
   readonly from: string;
   readonly kind: string;
   readonly body: unknown;
+}
+
+export interface SyncFrameActivity {
+  readonly from: string;
+  readonly kind: string;
 }
 
 const decodeSyncFrameJson = Schema.decodeUnknownResult(Schema.fromJsonString(SyncFrame));

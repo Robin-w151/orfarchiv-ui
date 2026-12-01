@@ -98,3 +98,14 @@ export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
 export class SyncFrameDecodeError extends Data.TaggedError('SyncFrameDecodeError')<{
   cause?: unknown;
 }> {}
+export const BookmarkPullErrorReasons = Object.freeze({
+  timeout: 'Timeout',
+  peerLeft: 'PeerLeft',
+  transferFailed: 'TransferFailed',
+  mergeFailed: 'MergeFailed',
+} as const);
+export type BookmarkPullErrorReason = (typeof BookmarkPullErrorReasons)[keyof typeof BookmarkPullErrorReasons];
+export class BookmarkPullError extends Data.TaggedError('BookmarkPullError')<{
+  reason: BookmarkPullErrorReason;
+  cause?: unknown;
+}> {}

@@ -16,7 +16,7 @@ import { Subject, combineLatest, take, type Subscription } from 'rxjs';
 import { writable, type Readable } from 'svelte/store';
 import { createRelayTransport, type RelayTransport, type RelayTransportClose } from './relayTransport';
 import { deriveSyncKeys, randomId } from './syncCrypto';
-import { SyncFrameKind, type SyncMessage } from './syncFrames';
+import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from './syncFrames';
 import { createSyncSession, type SyncSession } from './syncSession';
 import { createSyncTransportRouter, type SyncTransportRouter } from './syncTransportRouter';
 import { createWebRtcTransport, getIceServers } from './webRtcTransport';
@@ -70,6 +70,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
   const status = writable<SyncStatus>({ type: SyncStatusType.Disabled });
   const peers = writable<Array<SyncPeer>>([]);
   const messages = new Subject<SyncMessage>();
+  const activity = new Subject<SyncFrameActivity>();
 
   let holders = 0;
   let settings: SyncSettings | undefined;
@@ -203,6 +204,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
           messages.next(message);
         }
       }),
+      session.activity.subscribe((event) => activity.next(event)),
       transport.onClose.subscribe((close) => handleClose(current, secret, close)),
     );
   }
@@ -283,6 +285,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     status: { subscribe: status.subscribe } satisfies Readable<SyncStatus>,
     peers: { subscribe: peers.subscribe } satisfies Readable<Array<SyncPeer>>,
     messages: messages.asObservable(),
+    activity: activity.asObservable(),
   };
 }
 
