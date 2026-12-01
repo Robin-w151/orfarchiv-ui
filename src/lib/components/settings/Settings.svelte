@@ -28,17 +28,17 @@
     <div class={columnClass}>
       <General />
       <Appearance />
+      {#if PUBLIC_SYNC_RELAY_URL}
+        <Sync />
+      {/if}
       {#if audioStore.isAvailable}
         <Audio />
       {/if}
       <AI />
-      <Info />
     </div>
     <div class={columnClass}>
       <Sources />
-      {#if PUBLIC_SYNC_RELAY_URL}
-        <Sync />
-      {/if}
+      <Info />
       {#if PUBLIC_APP_MODE === 'dev'}
         <Developer />
       {/if}
