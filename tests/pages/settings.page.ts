@@ -1,4 +1,5 @@
 import type { Locator, Page, WebSocket } from '@playwright/test';
+import { encode } from 'uqr';
 import { waitForTestReady } from '../shared/waitForTestReady';
 
 export const SYNC_SECTION_TITLE = 'Synchronisierung';
@@ -11,6 +12,17 @@ export interface BookmarkSeed {
   source: string;
   isBookmarked: number;
   isViewed: number;
+}
+
+export interface FakeCameraOptions {
+  hasCamera?: boolean;
+  denyPermission?: boolean;
+}
+
+interface FakeCameraWindow {
+  cameraQrCode?: Array<Array<boolean>>;
+  cameraStreams: Array<MediaStream>;
+  cameraConstraints: Array<MediaStreamConstraints | undefined>;
 }
 
 export class SettingsPage {
@@ -56,6 +68,18 @@ export class SettingsPage {
     return this.syncSection.getByRole('button', { name: 'Link teilen' });
   }
 
+  get syncShowQrCodeButton(): Locator {
+    return this.syncSection.getByRole('button', { name: 'QR-Code anzeigen' });
+  }
+
+  get syncScanQrCodeButton(): Locator {
+    return this.syncSection.getByRole('button', { name: 'QR-Code scannen' });
+  }
+
+  get syncQrCode(): Locator {
+    return this.page.getByTestId('sync-qr-code');
+  }
+
   get syncEndButton(): Locator {
     return this.syncSection.getByRole('button', { name: 'Synchronisierung beenden' });
   }
@@ -66,6 +90,10 @@ export class SettingsPage {
 
   get dialog(): Locator {
     return this.page.getByRole('dialog');
+  }
+
+  getDialog(label: string): Locator {
+    return this.page.getByRole('dialog', { name: label });
   }
 
   get dialogConfirmButton(): Locator {
@@ -115,6 +143,78 @@ export class SettingsPage {
       };
     });
     return () => this.page.evaluate(() => (window as unknown as { sharedUrl?: string }).sharedUrl);
+  }
+
+  async mockCamera({ hasCamera = true, denyPermission = false }: FakeCameraOptions = {}): Promise<void> {
+    await this.page.addInitScript(
+      ({ hasCamera, denyPermission }) => {
+        const target = window as unknown as FakeCameraWindow;
+        target.cameraStreams = [];
+        target.cameraConstraints = [];
+
+        navigator.mediaDevices.enumerateDevices = async () =>
+          hasCamera ? [{ kind: 'videoinput', deviceId: 'fake', groupId: 'fake', label: '' } as MediaDeviceInfo] : [];
+
+        navigator.mediaDevices.getUserMedia = async (constraints) => {
+          target.cameraConstraints.push(constraints);
+          if (denyPermission) {
+            throw new DOMException('Permission denied', 'NotAllowedError');
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = 480;
+          canvas.height = 480;
+          const context = canvas.getContext('2d')!;
+          const draw = () => {
+            context.fillStyle = '#ffffff';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+            const qrCode = target.cameraQrCode;
+            if (!qrCode) {
+              return;
+            }
+            const moduleSize = Math.floor(canvas.width / qrCode.length);
+            context.fillStyle = '#000000';
+            qrCode.forEach((row, y) =>
+              row.forEach(
+                (dark, x) => dark && context.fillRect(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
+              ),
+            );
+          };
+          draw();
+          const interval = setInterval(draw, 100);
+          const stream = canvas.captureStream(10);
+          stream.getVideoTracks()[0].addEventListener('ended', () => clearInterval(interval));
+          target.cameraStreams.push(stream);
+          return stream;
+        };
+      },
+      { hasCamera, denyPermission },
+    );
+  }
+
+  async showQrCodeToCamera(value: string): Promise<void> {
+    const { data } = encode(value, { ecc: 'M', border: 4 });
+    await this.page.evaluate((qrCode) => {
+      (window as unknown as FakeCameraWindow).cameraQrCode = qrCode;
+    }, data);
+  }
+
+  async getCameraTrackStates(): Promise<Array<string>> {
+    return this.page.evaluate(() =>
+      (window as unknown as FakeCameraWindow).cameraStreams.flatMap((stream) =>
+        stream.getTracks().map((track) => track.readyState),
+      ),
+    );
+  }
+
+  async getCameraConstraints(): Promise<Array<MediaStreamConstraints | undefined>> {
+    return this.page.evaluate(() => (window as unknown as FakeCameraWindow).cameraConstraints);
+  }
+
+  async getSyncQrCode(): Promise<{ size: number; path: string }> {
+    const viewBox = (await this.syncQrCode.getAttribute('viewBox')) ?? '';
+    const path = (await this.syncQrCode.locator('path').getAttribute('d')) ?? '';
+    return { size: Number(viewBox.split(' ')[2]), path };
   }
 
   async getSyncSecret(): Promise<string | undefined> {

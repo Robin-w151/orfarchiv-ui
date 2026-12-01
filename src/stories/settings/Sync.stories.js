@@ -1,3 +1,4 @@
+import SyncQrCode from '#lib/components/settings/sync/SyncQrCode.svelte';
 import SyncView from '#lib/components/settings/sync/SyncView.svelte';
 
 const secret = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
@@ -13,6 +14,7 @@ const args = {
   peers: [],
   link: undefined,
   pullingPeerId: undefined,
+  canScanQrCode: true,
   onCreateSecret: () => console.log('Create secret.'),
   onJoinSecret: (value) => {
     console.log(`Join secret ${value}.`);
@@ -22,6 +24,7 @@ const args = {
   onPull: (peer) => console.log(`Pull bookmarks from ${peer.deviceName}.`),
   onRenewSecret: () => console.log('Renew secret.'),
   onEndSync: () => console.log('End sync.'),
+  onScanQrCode: () => console.log('Scan QR code.'),
 };
 
 const syncOnArgs = {
@@ -57,3 +60,8 @@ Connecting.args = { ...syncOnArgs, status: { type: 'Connecting' } };
 
 export const RoomFull = Template.bind({});
 RoomFull.args = { ...syncOnArgs, status: { type: 'Error', code: 'RoomFull' } };
+
+export const QrCode = () => ({
+  Component: SyncQrCode,
+  props: { link: syncOnArgs.link, onClose: () => console.log('Close QR code.') },
+});

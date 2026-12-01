@@ -3,13 +3,17 @@
   import Button from '#lib/components/shared/controls/Button.svelte';
   import Input from '#lib/components/shared/controls/Input.svelte';
   import Label from '#lib/components/shared/controls/Label.svelte';
+  import { Camera } from '@steeze-ui/heroicons';
+  import { Icon } from '@steeze-ui/svelte-icon';
 
   interface Props {
+    canScanQrCode?: boolean;
     onCreateSecret?: () => void;
     onJoinSecret?: (value: string) => boolean;
+    onScanQrCode?: () => void;
   }
 
-  let { onCreateSecret, onJoinSecret }: Props = $props();
+  let { canScanQrCode = false, onCreateSecret, onJoinSecret, onScanQrCode }: Props = $props();
 
   let showJoinForm = $state(false);
   let secretValue = $state('');
@@ -44,6 +48,12 @@
     <Button class="w-max" btnType="secondary" onclick={handleShowJoinFormClick}>
       Mit vorhandenem Schlüssel verbinden
     </Button>
+    {#if canScanQrCode}
+      <Button class="w-max" btnType="secondary" onclick={() => onScanQrCode?.()}>
+        <Icon src={Camera} theme="outlined" class="size-6" />
+        <span>QR-Code scannen</span>
+      </Button>
+    {/if}
   </div>
 </Item>
 {#if showJoinForm}

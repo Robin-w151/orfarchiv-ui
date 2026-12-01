@@ -7,7 +7,7 @@
   import Label from '#lib/components/shared/controls/Label.svelte';
   import { SYNC_DEVICE_NAME_MAX_LENGTH } from '#lib/configs/client.ts';
   import type { SyncPeer, SyncSettings, SyncStatus } from '#lib/models/sync.ts';
-  import { tick, type Snippet } from 'svelte';
+  import { tick } from 'svelte';
   import SyncDevices from './SyncDevices.svelte';
   import SyncPairing from './SyncPairing.svelte';
   import SyncSetup from './SyncSetup.svelte';
@@ -18,13 +18,14 @@
     peers: ReadonlyArray<SyncPeer>;
     link?: string;
     pullingPeerId?: string;
-    qrCode?: Snippet;
+    canScanQrCode?: boolean;
     onCreateSecret?: () => void;
     onJoinSecret?: (value: string) => boolean;
     onDeviceNameChange?: (name: string) => void;
     onPull?: (peer: SyncPeer) => void;
     onRenewSecret?: () => void;
     onEndSync?: () => void;
+    onScanQrCode?: () => void;
   }
 
   let {
@@ -33,13 +34,14 @@
     peers,
     link,
     pullingPeerId,
-    qrCode,
+    canScanQrCode = false,
     onCreateSecret,
     onJoinSecret,
     onDeviceNameChange,
     onPull,
     onRenewSecret,
     onEndSync,
+    onScanQrCode,
   }: Props = $props();
 
   let deviceName = $derived(settings.deviceName);
@@ -90,7 +92,7 @@
       </Item>
       <SyncDevices {status} {peers} {pullingPeerId} {onPull} />
       <Item>
-        <SyncPairing secret={settings.secret} link={link ?? ''} {qrCode} />
+        <SyncPairing secret={settings.secret} link={link ?? ''} {canScanQrCode} {onScanQrCode} />
       </Item>
       <Item>
         <h3>Schlüssel verwalten</h3>
@@ -103,7 +105,7 @@
         <p class={hintClass}>Der Server sieht nur verschlüsselte Daten, IP-Adressen und Zeitpunkte.</p>
       </Item>
     {:else}
-      <SyncSetup {onCreateSecret} {onJoinSecret} />
+      <SyncSetup {canScanQrCode} {onCreateSecret} {onJoinSecret} {onScanQrCode} />
     {/if}
   </SectionList>
 </Section>

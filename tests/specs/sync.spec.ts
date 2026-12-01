@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Browser, type BrowserContext } from '@playwright/test';
+import jsQR from 'jsqr';
 import { test } from '../fixtures';
 import { SettingsPage, type BookmarkSeed } from '../pages/settings.page';
 import { waitForTestReady } from '../shared/waitForTestReady';
@@ -16,6 +17,21 @@ const story = (id: string, title: string, isViewed = 0): BookmarkSeed => ({
 
 function uniqueName(prefix: string): string {
   return `${prefix} ${randomUUID().slice(0, 6)}`;
+}
+
+function decodeQrCode({ size, path }: { size: number; path: string }): string | undefined {
+  const moduleSize = 4;
+  const width = size * moduleSize;
+  const data = new Uint8ClampedArray(width * width * 4).fill(255);
+  for (const [, x, y, length] of path.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) {
+    for (let py = Number(y) * moduleSize; py < (Number(y) + 1) * moduleSize; py++) {
+      const start = (py * width + Number(x) * moduleSize) * 4;
+      for (let pixel = start; pixel < start + Number(length) * moduleSize * 4; pixel += 4) {
+        data.fill(0, pixel, pixel + 3);
+      }
+    }
+  }
+  return jsQR(data, width, width)?.data;
 }
 
 test.describe('Sync', () => {
@@ -241,5 +257,123 @@ test.describe('Sync', () => {
     expect(await settingsPage.getSyncSecret()).toBeUndefined();
     await expect.poll(() => sockets.every((socket) => socket.isClosed())).toBe(true);
     expect(await settingsPage.getBookmarkIds()).toEqual(bookmarkIds);
+  });
+
+  test.describe('QR code', () => {
+    test('shows the sync link as QR code', async ({ page, settingsPage }) => {
+      await settingsPage.syncCreateSecretButton.click();
+      await settingsPage.syncShowQrCodeButton.click();
+
+      const dialog = settingsPage.getDialog('QR-Code');
+      await expect(dialog).toContainText('Mit dem anderen Gerät scannen');
+      await expect(settingsPage.syncQrCode).toBeVisible();
+      const box = await settingsPage.syncQrCode.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(240);
+
+      const secret = await settingsPage.getSyncSecret();
+      expect(decodeQrCode(await settingsPage.getSyncQrCode())).toBe(
+        `${new URL(page.url()).origin}/settings#sync=${secret}`,
+      );
+
+      await dialog.getByRole('button', { name: 'Schließen' }).click();
+      await expect(dialog).toBeHidden();
+    });
+
+    test('pairs via the in-app scanner and ignores other codes', async ({ page, settingsPage }) => {
+      const secret = randomUUID();
+      await settingsPage.mockCamera();
+      await settingsPage.reloadSite();
+      await settingsPage.showQrCodeToCamera('https://example.com/settings');
+
+      await settingsPage.syncScanQrCodeButton.click();
+      const scanner = settingsPage.getDialog('QR-Code scannen');
+      await expect(scanner.getByRole('status')).toHaveText('Kein ORF-Archiv-Code');
+      expect(await settingsPage.getCameraTrackStates()).toEqual(['live']);
+      expect(await settingsPage.getCameraConstraints()).toEqual([
+        { video: { facingMode: 'environment' }, audio: false },
+      ]);
+
+      await settingsPage.showQrCodeToCamera(`https://orfarchiv.news/settings#sync=${secret}`);
+
+      const confirmation = settingsPage.getDialog('Mit diesem Schlüssel synchronisieren?');
+      await expect(confirmation).toBeVisible();
+      await expect(scanner).toBeHidden();
+      expect(await settingsPage.getCameraTrackStates()).toEqual(['ended']);
+
+      await confirmation.getByRole('button', { name: 'Ja', exact: true }).click();
+      await expect(settingsPage.syncDeviceNameInput).toBeVisible();
+      expect(await settingsPage.getSyncSecret()).toBe(secret);
+      expect(await page.evaluate(() => location.hash)).toBe('');
+    });
+
+    test('scans a bare secret while sync is on', async ({ settingsPage }) => {
+      const secret = randomUUID();
+      await settingsPage.mockCamera();
+      await settingsPage.setSyncSettings({ secret: randomUUID(), deviceName: 'Testgerät' });
+      await settingsPage.reloadSite();
+      await settingsPage.showQrCodeToCamera(secret.toUpperCase());
+
+      await settingsPage.syncScanQrCodeButton.click();
+
+      const confirmation = settingsPage.getDialog('Mit diesem Schlüssel synchronisieren?');
+      await expect(confirmation).toContainText('aktuelle Synchronisierungsgruppe');
+      await confirmation.getByRole('button', { name: 'Ja', exact: true }).click();
+      await expect.poll(() => settingsPage.getSyncSecret()).toBe(secret);
+    });
+
+    test('stops the camera when the scanner closes or the page is hidden', async ({ page, settingsPage }) => {
+      await settingsPage.mockCamera();
+      await settingsPage.reloadSite();
+
+      await settingsPage.syncScanQrCodeButton.click();
+      const scanner = settingsPage.getDialog('QR-Code scannen');
+      await expect(scanner.getByTestId('sync-qr-video')).toBeVisible();
+      await expect.poll(() => settingsPage.getCameraTrackStates()).toEqual(['live']);
+
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      expect(await settingsPage.getCameraTrackStates()).toEqual(['ended']);
+
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await expect.poll(() => settingsPage.getCameraTrackStates()).toEqual(['ended', 'live']);
+
+      await scanner.getByRole('button', { name: 'Schließen' }).click();
+      await expect(scanner).toBeHidden();
+      expect(await settingsPage.getCameraTrackStates()).toEqual(['ended', 'ended']);
+    });
+
+    test('shows a message when camera access is denied', async ({ page, settingsPage }) => {
+      const consoleErrors: Array<string> = [];
+      page.on('console', (message) => {
+        if (message.type() === 'error' || message.type() === 'warning') {
+          consoleErrors.push(message.text());
+        }
+      });
+      await settingsPage.mockCamera({ denyPermission: true });
+      await settingsPage.reloadSite();
+
+      await settingsPage.syncScanQrCodeButton.click();
+
+      const scanner = settingsPage.getDialog('QR-Code scannen');
+      await expect(scanner.getByRole('alert')).toHaveText('Kamerazugriff verweigert');
+      await expect(scanner).toContainText('Link oder die manuelle Eingabe');
+      expect(consoleErrors).toEqual([]);
+    });
+
+    test('hides the scan button without a camera', async ({ settingsPage }) => {
+      await settingsPage.mockCamera({ hasCamera: false });
+      await settingsPage.reloadSite();
+      await expect(settingsPage.syncCreateSecretButton).toBeVisible();
+      await expect(settingsPage.syncScanQrCodeButton).toBeHidden();
+
+      await settingsPage.syncCreateSecretButton.click();
+      await expect(settingsPage.syncShowQrCodeButton).toBeVisible();
+      await expect(settingsPage.syncScanQrCodeButton).toBeHidden();
+    });
   });
 });

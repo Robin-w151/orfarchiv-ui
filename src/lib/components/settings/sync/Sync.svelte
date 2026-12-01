@@ -15,6 +15,7 @@
   import { Cause, Effect, Exit, Option, Result } from 'effect';
   import { onMount } from 'svelte';
   import SyncConfirmModal from './SyncConfirmModal.svelte';
+  import SyncQrScanner from './SyncQrScanner.svelte';
   import SyncView from './SyncView.svelte';
 
   type Confirmation =
@@ -25,6 +26,8 @@
   let origin = $state('');
   let pullingPeerId = $state<string>();
   let confirmation = $state<Confirmation>();
+  let canScanQrCode = $state(false);
+  let showQrScanner = $state(false);
 
   const syncEnabled = $derived(!!$syncSettings.secret);
   const link = $derived($syncSettings.secret && origin ? createSyncLink(origin, $syncSettings.secret) : undefined);
@@ -39,7 +42,19 @@
   onMount(() => {
     origin = location.origin;
     handleFragment();
+    void detectCamera();
   });
+
+  async function detectCamera(): Promise<void> {
+    try {
+      const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+      canScanQrCode =
+        typeof navigator.mediaDevices?.getUserMedia === 'function' &&
+        devices.some((device) => device.kind === 'videoinput');
+    } catch {
+      canScanQrCode = false;
+    }
+  }
 
   function handleFragment(): void {
     const fragment = parseSyncFragment(location.hash);
@@ -54,15 +69,34 @@
         'Der Synchronisierungslink enthält keinen gültigen Schlüssel.',
         notificationOptions,
       );
-    } else if (fragment.secret === $syncSettings.secret) {
+    } else {
+      requestJoin(fragment.secret);
+    }
+  }
+
+  function requestJoin(secret: string): void {
+    if (secret === $syncSettings.secret) {
       notifications.notify(
         'Bereits verbunden',
         'Dieses Gerät verwendet diesen Schlüssel bereits.',
         notificationOptions,
       );
     } else {
-      confirmation = { type: 'Join', secret: fragment.secret };
+      confirmation = { type: 'Join', secret };
     }
+  }
+
+  function handleScanQrCode(): void {
+    showQrScanner = true;
+  }
+
+  function handleQrScan(secret: string): void {
+    showQrScanner = false;
+    requestJoin(secret);
+  }
+
+  function handleQrScannerClose(): void {
+    showQrScanner = false;
   }
 
   async function removeFragment(): Promise<void> {
@@ -158,13 +192,19 @@
   peers={$syncPeers}
   {link}
   {pullingPeerId}
+  {canScanQrCode}
   onCreateSecret={handleCreateSecret}
   onJoinSecret={handleJoinSecret}
   onDeviceNameChange={handleDeviceNameChange}
   onPull={handlePull}
   onRenewSecret={handleRenewSecret}
   onEndSync={handleEndSync}
+  onScanQrCode={handleScanQrCode}
 />
+
+{#if showQrScanner}
+  <SyncQrScanner onScan={handleQrScan} onClose={handleQrScannerClose} />
+{/if}
 
 {#if confirmation?.type === 'Join'}
   <SyncConfirmModal

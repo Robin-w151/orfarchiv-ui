@@ -3,6 +3,7 @@ import { normalizeSecret } from './syncCrypto';
 
 const SYNC_LINK_PATH = '/settings';
 const SYNC_FRAGMENT_KEY = 'sync';
+const SYNC_LINK_PROTOCOLS = new Set(['https:', 'http:']);
 
 export const SyncFragmentType = {
   None: 'None',
@@ -26,6 +27,25 @@ export function parseSyncFragment(hash: string): SyncFragment {
     return { type: SyncFragmentType.None };
   }
 
+  return parseSecret(value);
+}
+
+export function parseSyncCode(value: string): SyncFragment {
+  const secret = parseSecret(value);
+  if (secret.type === SyncFragmentType.Secret) {
+    return secret;
+  }
+
+  const trimmed = value.trim();
+  const url = URL.canParse(trimmed) ? new URL(trimmed) : undefined;
+  if (!url || !SYNC_LINK_PROTOCOLS.has(url.protocol) || url.pathname.replace(/\/$/, '') !== SYNC_LINK_PATH) {
+    return { type: SyncFragmentType.None };
+  }
+
+  return parseSyncFragment(url.hash);
+}
+
+function parseSecret(value: string): SyncFragment {
   const result = Effect.runSync(Effect.result(normalizeSecret(value)));
   return Result.isSuccess(result)
     ? { type: SyncFragmentType.Secret, secret: result.success }
