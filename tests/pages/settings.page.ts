@@ -3,7 +3,7 @@ import { encode } from 'uqr';
 import { waitForTestReady } from '../shared/waitForTestReady';
 
 export const SYNC_SECTION_TITLE = 'Synchronisierung';
-export const SOURCES_SECTION_TITLE = 'Quellen';
+export const APPEARANCE_SECTION_TITLE = 'Darstellung';
 
 export interface BookmarkSeed {
   id: string;

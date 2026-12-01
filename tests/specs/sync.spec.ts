@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Browser, type BrowserContext } from '@playwright/test';
 import jsQR from 'jsqr';
 import { test } from '../fixtures';
-import { SettingsPage, SOURCES_SECTION_TITLE, SYNC_SECTION_TITLE, type BookmarkSeed } from '../pages/settings.page';
+import { SettingsPage, APPEARANCE_SECTION_TITLE, SYNC_SECTION_TITLE, type BookmarkSeed } from '../pages/settings.page';
 import { waitForTestReady } from '../shared/waitForTestReady';
 
 const story = (id: string, title: string, isViewed = 0): BookmarkSeed => ({
@@ -291,9 +291,9 @@ test.describe('Sync', () => {
     await expectScrollReleased(settingsPage);
   });
 
-  test('renders the section after the sources', async ({ settingsPage }) => {
+  test('renders the section after the appearance settings', async ({ settingsPage }) => {
     const titles = await settingsPage.getSectionTitles();
-    expect(titles.indexOf(SYNC_SECTION_TITLE)).toBe(titles.indexOf(SOURCES_SECTION_TITLE) + 1);
+    expect(titles.indexOf(SYNC_SECTION_TITLE)).toBe(titles.indexOf(APPEARANCE_SECTION_TITLE) + 1);
   });
 
   test('shows the status with a decorative dot and the devices in one item', async ({
