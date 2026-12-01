@@ -5,6 +5,7 @@
   import Label from '#lib/components/shared/controls/Label.svelte';
   import { Camera } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
+  import { syncButtonGridClass, syncPrimaryButtonClass, syncSecondaryButtonClass } from './syncStyles.ts';
 
   interface Props {
     canScanQrCode?: boolean;
@@ -19,7 +20,6 @@
   let secretValue = $state('');
   let isInvalid = $state(false);
 
-  const buttonsClass = 'flex flex-wrap gap-2';
   const errorClass = 'text-sm text-red-700 dark:text-red-500';
 
   function handleCreateClick(): void {
@@ -43,13 +43,13 @@
 
 <Item>
   <p>Synchronisiere Lesezeichen zwischen deinen Geräten – ohne Konto, Ende-zu-Ende-verschlüsselt.</p>
-  <div class={buttonsClass}>
-    <Button class="w-max" onclick={handleCreateClick}>Neuen Schlüssel erstellen</Button>
-    <Button class="w-max" btnType="secondary" onclick={handleShowJoinFormClick}>
+  <div class={syncButtonGridClass}>
+    <Button class={syncPrimaryButtonClass} onclick={handleCreateClick}>Neuen Schlüssel erstellen</Button>
+    <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={handleShowJoinFormClick}>
       Mit vorhandenem Schlüssel verbinden
     </Button>
     {#if canScanQrCode}
-      <Button class="w-max" btnType="secondary" onclick={() => onScanQrCode?.()}>
+      <Button class={syncSecondaryButtonClass} btnType="secondary" onclick={() => onScanQrCode?.()}>
         <Icon src={Camera} theme="outlined" class="size-6" />
         <span>QR-Code scannen</span>
       </Button>
