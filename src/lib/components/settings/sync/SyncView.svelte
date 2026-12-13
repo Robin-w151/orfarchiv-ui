@@ -1,13 +1,14 @@
 <script lang="ts">
   import Section from '#lib/components/shared/content/Section.svelte';
   import SectionList from '#lib/components/shared/content/SectionList.svelte';
-  import type { SyncPeer, SyncSettings, SyncStatus } from '#lib/models/sync.ts';
+  import type { SyncPeer, SyncSettings } from '#lib/models/sync.ts';
+  import type { PeerConnectionStatus } from '#lib/models/peer.ts';
   import SyncActive from './SyncActive.svelte';
   import SyncSetup from './SyncSetup.svelte';
 
   interface Props {
     settings: SyncSettings;
-    status: SyncStatus;
+    status: PeerConnectionStatus;
     peers: ReadonlyArray<SyncPeer>;
     link?: string;
     pullingPeerId?: string;

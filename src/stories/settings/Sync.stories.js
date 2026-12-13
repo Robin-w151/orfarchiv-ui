@@ -5,8 +5,8 @@ import SyncView from '#lib/components/settings/sync/SyncView.svelte';
 const secret = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const connectedSince = Date.UTC(2026, 0, 1);
 const peers = [
-  { peerId: 'peer-pixel', deviceName: 'Android · Chrome', transport: 'direct', connectedSince },
-  { peerId: 'peer-macbook', deviceName: 'macOS · Safari', transport: 'relay', connectedSince },
+  { peerId: 'peer-pixel', deviceName: 'Android · Chrome', transport: 'Direct', connectedSince },
+  { peerId: 'peer-macbook', deviceName: 'macOS · Safari', transport: 'Relay', connectedSince },
 ];
 
 const args = {

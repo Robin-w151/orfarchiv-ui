@@ -1,8 +1,8 @@
-import { SYNC_CHUNK_BYTES } from '#lib/configs/client.ts';
-import { SyncDecryptError, SyncFrameDecodeError } from '#lib/errors/errors.ts';
+import { PEER_CHUNK_BYTES } from '#lib/configs/client.ts';
+import { PeerDecryptError, PeerFrameDecodeError } from '#lib/errors/errors.ts';
 import { Effect, Result } from 'effect';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys, encrypt, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { derivePeerKeys, encrypt, randomId } from '#lib/services/peer/protocol/peerCrypto.ts';
 import {
   additionalData,
   createFrameReassembler,
@@ -10,8 +10,8 @@ import {
   encodeFrame,
   splitUtf8,
   toFrames,
-  type SyncFrame,
-} from '#lib/services/sync/protocol/syncFrames.ts';
+  type PeerFrame,
+} from '#lib/services/peer/protocol/peerFrames.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
@@ -21,12 +21,12 @@ const PEER_C = 'CCCCCCCCCCCCCCCCCCCCCC';
 const MIB = 1024 * 1024;
 
 const encoder = new TextEncoder();
-let keys: Effect.Success<ReturnType<typeof deriveSyncKeys>>;
+let keys: Effect.Success<ReturnType<typeof derivePeerKeys>>;
 let otherKeys: typeof keys;
 
 beforeAll(async () => {
-  keys = await Effect.runPromise(deriveSyncKeys(SECRET));
-  otherKeys = await Effect.runPromise(deriveSyncKeys(OTHER_SECRET));
+  keys = await Effect.runPromise(derivePeerKeys(SECRET, 'test'));
+  otherKeys = await Effect.runPromise(derivePeerKeys(OTHER_SECRET, 'test'));
 });
 
 afterEach(() => {
@@ -37,7 +37,7 @@ function textOfBytes(bytes: number) {
   return 'x'.repeat(bytes);
 }
 
-function reassemble(frames: Array<SyncFrame>, from = PEER_A) {
+function reassemble(frames: Array<PeerFrame>, from = PEER_A) {
   const reassembler = createFrameReassembler();
   const messages = frames.map((frame) => reassembler.push(from, frame)).filter(Boolean);
   return { reassembler, messages };
@@ -47,9 +47,9 @@ describe('splitUtf8', () => {
   it.each([
     [0, 1],
     [1, 1],
-    [SYNC_CHUNK_BYTES, 1],
-    [SYNC_CHUNK_BYTES + 1, 2],
-    [MIB, MIB / SYNC_CHUNK_BYTES],
+    [PEER_CHUNK_BYTES, 1],
+    [PEER_CHUNK_BYTES + 1, 2],
+    [MIB, MIB / PEER_CHUNK_BYTES],
   ])('splits %i bytes into %i chunks of at most 16 KiB', (bytes, chunkCount) => {
     const text = textOfBytes(bytes);
     const chunks = splitUtf8(text);
@@ -57,7 +57,7 @@ describe('splitUtf8', () => {
     expect(chunks).toHaveLength(chunkCount);
     expect(chunks.join('')).toBe(text);
     for (const chunk of chunks) {
-      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(SYNC_CHUNK_BYTES);
+      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(PEER_CHUNK_BYTES);
     }
   });
 
@@ -66,12 +66,12 @@ describe('splitUtf8', () => {
     ['3-byte characters', '€'],
     ['surrogate pairs', '😀'],
   ])('never splits %s', (_label, character) => {
-    const text = `a${character.repeat(SYNC_CHUNK_BYTES)}`;
+    const text = `a${character.repeat(PEER_CHUNK_BYTES)}`;
     const chunks = splitUtf8(text);
 
     expect(chunks.join('')).toBe(text);
     for (const chunk of chunks) {
-      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(SYNC_CHUNK_BYTES);
+      expect(encoder.encode(chunk).length).toBeLessThanOrEqual(PEER_CHUNK_BYTES);
       expect(chunk).not.toContain('�');
       expect(chunk.isWellFormed()).toBe(true);
     }
@@ -82,8 +82,8 @@ describe('toFrames and reassembly', () => {
   it.each([
     ['0 B', 0],
     ['1 B', 1],
-    ['16 KiB', SYNC_CHUNK_BYTES],
-    ['16 KiB + 1', SYNC_CHUNK_BYTES + 1],
+    ['16 KiB', PEER_CHUNK_BYTES],
+    ['16 KiB + 1', PEER_CHUNK_BYTES + 1],
     ['1 MiB', MIB],
   ])('round-trips a %s message', (_label, bytes) => {
     const body = { text: textOfBytes(bytes) };
@@ -98,12 +98,12 @@ describe('toFrames and reassembly', () => {
   });
 
   it('keeps a message of exactly 16 KiB JSON in one frame and splits one byte more', () => {
-    expect(toFrames('test', textOfBytes(SYNC_CHUNK_BYTES - 2))).toHaveLength(1);
-    expect(toFrames('test', textOfBytes(SYNC_CHUNK_BYTES - 1))).toHaveLength(2);
+    expect(toFrames('test', textOfBytes(PEER_CHUNK_BYTES - 2))).toHaveLength(1);
+    expect(toFrames('test', textOfBytes(PEER_CHUNK_BYTES - 1))).toHaveLength(2);
   });
 
   it('reassembles frames that arrive out of order', () => {
-    const body = { text: textOfBytes(5 * SYNC_CHUNK_BYTES) };
+    const body = { text: textOfBytes(5 * PEER_CHUNK_BYTES) };
     const frames = toFrames('test', body);
     const shuffled = [frames[3], frames.at(-1)!, frames[0], frames[4], frames[1], frames[2]];
 
@@ -114,8 +114,8 @@ describe('toFrames and reassembly', () => {
   });
 
   it('keeps messages of different peers and message IDs apart', () => {
-    const first = toFrames('test', textOfBytes(2 * SYNC_CHUNK_BYTES));
-    const second = toFrames('test', textOfBytes(2 * SYNC_CHUNK_BYTES));
+    const first = toFrames('test', textOfBytes(2 * PEER_CHUNK_BYTES));
+    const second = toFrames('test', textOfBytes(2 * PEER_CHUNK_BYTES));
     const reassembler = createFrameReassembler();
 
     expect(reassembler.push(PEER_A, first[0])).toBeUndefined();
@@ -129,7 +129,7 @@ describe('toFrames and reassembly', () => {
   });
 
   it('ignores duplicate chunks', () => {
-    const body = textOfBytes(2 * SYNC_CHUNK_BYTES);
+    const body = textOfBytes(2 * PEER_CHUNK_BYTES);
     const frames = toFrames('test', body);
 
     const { messages } = reassemble([frames[0], frames[0], frames[1], frames[1], frames[2]]);
@@ -139,7 +139,7 @@ describe('toFrames and reassembly', () => {
 
   it('drops incomplete messages after 30 s', () => {
     vi.useFakeTimers();
-    const frames = toFrames('test', textOfBytes(2 * SYNC_CHUNK_BYTES));
+    const frames = toFrames('test', textOfBytes(2 * PEER_CHUNK_BYTES));
     const reassembler = createFrameReassembler();
 
     reassembler.push(PEER_A, frames[0]);
@@ -164,10 +164,10 @@ describe('toFrames and reassembly', () => {
   });
 
   it('still accepts other peers while one peer is at its cap', () => {
-    const reassembler = createFrameReassembler({ maxBytesPerPeer: 3 * SYNC_CHUNK_BYTES });
-    const large = toFrames('test', textOfBytes(4 * SYNC_CHUNK_BYTES));
+    const reassembler = createFrameReassembler({ maxBytesPerPeer: 3 * PEER_CHUNK_BYTES });
+    const large = toFrames('test', textOfBytes(4 * PEER_CHUNK_BYTES));
     large.slice(0, -1).forEach((frame) => reassembler.push(PEER_A, frame));
-    const body = textOfBytes(2 * SYNC_CHUNK_BYTES);
+    const body = textOfBytes(2 * PEER_CHUNK_BYTES);
 
     const messages = toFrames('test', body).map((frame) => reassembler.push(PEER_B, frame));
 
@@ -175,7 +175,7 @@ describe('toFrames and reassembly', () => {
   });
 
   it('drops messages whose chunks disagree on the kind', () => {
-    const frames = toFrames('test', textOfBytes(2 * SYNC_CHUNK_BYTES));
+    const frames = toFrames('test', textOfBytes(2 * PEER_CHUNK_BYTES));
 
     const { messages } = reassemble([frames[0], { ...frames[1], kind: 'other' }, frames[1], frames[2]]);
 
@@ -183,14 +183,14 @@ describe('toFrames and reassembly', () => {
   });
 
   it('drops chunks whose body is not valid JSON once assembled', () => {
-    const frame: SyncFrame = { version: 1, kind: 'test', messageId: randomId(), sequence: 0, final: true, body: '{' };
+    const frame: PeerFrame = { version: 1, kind: 'test', messageId: randomId(), sequence: 0, final: true, body: '{' };
 
     expect(reassemble([frame]).messages).toEqual([]);
   });
 });
 
 describe('frame encryption', () => {
-  const frame: SyncFrame = {
+  const frame: PeerFrame = {
     version: 1,
     kind: 'Hello',
     messageId: randomId(),
@@ -208,8 +208,8 @@ describe('frame encryption', () => {
   });
 
   it('uses the documented additional data format', () => {
-    expect(new TextDecoder().decode(additionalData(keys.roomId, PEER_A, PEER_B))).toBe(
-      `orfarchiv-sync/v1|${keys.roomId}|${PEER_A}|${PEER_B}`,
+    expect(new TextDecoder().decode(additionalData(keys, PEER_A, PEER_B))).toBe(
+      `test/v1|${keys.roomId}|${PEER_A}|${PEER_B}`,
     );
   });
 
@@ -222,7 +222,7 @@ describe('frame encryption', () => {
 
     const result = await Effect.runPromise(Effect.result(decodeFrame(keys, payload, from, to)));
 
-    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(SyncDecryptError);
+    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(PeerDecryptError);
   });
 
   it('fails to decrypt a frame from another room', async () => {
@@ -230,7 +230,7 @@ describe('frame encryption', () => {
 
     const result = await Effect.runPromise(Effect.result(decodeFrame(keys, payload, PEER_A, PEER_B)));
 
-    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(SyncDecryptError);
+    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(PeerDecryptError);
   });
 
   it.each([
@@ -241,11 +241,11 @@ describe('frame encryption', () => {
     ['a missing body', JSON.stringify({ ...frame, body: undefined })],
   ])('fails on an authentic frame with %s', async (_label, json) => {
     const payload = await Effect.runPromise(
-      encrypt(keys.key, encoder.encode(json), additionalData(keys.roomId, PEER_A, PEER_B)),
+      encrypt(keys.key, encoder.encode(json), additionalData(keys, PEER_A, PEER_B)),
     );
 
     const result = await Effect.runPromise(Effect.result(decodeFrame(keys, payload, PEER_A, PEER_B)));
 
-    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(SyncFrameDecodeError);
+    expect(Result.isFailure(result) && result.failure).toBeInstanceOf(PeerFrameDecodeError);
   });
 });

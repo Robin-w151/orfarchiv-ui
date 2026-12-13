@@ -1,24 +1,24 @@
-import type { SyncKeys, SyncTransportType } from '#lib/models/sync.ts';
+import type { PeerKeys, PeerTransportType } from '#lib/models/peer.ts';
 import { Effect } from 'effect';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys } from '#lib/services/sync/protocol/syncCrypto.ts';
-import { createSyncSession } from '#lib/services/sync/protocol/syncSession.ts';
-import { createSyncTransportRouter } from '#lib/services/sync/transport/syncTransportRouter.ts';
-import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import { derivePeerKeys } from '#lib/services/peer/protocol/peerCrypto.ts';
+import { createPeerSession } from '#lib/services/peer/protocol/peerSession.ts';
+import { createPeerTransportRouter } from '#lib/services/peer/transport/peerTransportRouter.ts';
+import type { PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 import {
   WebRtcEventType,
-  type SyncSignal,
+  type PeerSignal,
   type WebRtcEvent,
   type WebRtcTransport,
-} from '#lib/services/sync/transport/webRtcTransport.ts';
+} from '#lib/services/peer/transport/webRtcTransport.ts';
 
 const LOW = 'AAAAAAAAAAAAAAAAAAAAAA';
 const HIGH = 'BBBBBBBBBBBBBBBBBBBBBB';
-const OFFER = { description: { type: 'offer', sdp: 'v=0' } } satisfies SyncSignal;
+const OFFER = { description: { type: 'offer', sdp: 'v=0' } } satisfies PeerSignal;
 
 function createFakeRelay() {
-  const frames = new Subject<SyncTransportFrame>();
+  const frames = new Subject<PeerTransportFrame>();
   const sent: Array<{ to: string; payload: string }> = [];
   return {
     sent,
@@ -33,11 +33,11 @@ function createFakeRelay() {
 
 function createFakeDirect() {
   const events = new Subject<WebRtcEvent>();
-  const frames = new Subject<SyncTransportFrame>();
+  const frames = new Subject<PeerTransportFrame>();
   const state = {
     connectResult: true,
     connects: [] as Array<{ peerId: string; initiator: boolean }>,
-    signals: [] as Array<{ from: string; signal: SyncSignal }>,
+    signals: [] as Array<{ from: string; signal: PeerSignal }>,
     disconnects: [] as Array<string>,
     sent: [] as Array<{ to: string; payload: string }>,
     closed: false,
@@ -69,14 +69,14 @@ function createFakeDirect() {
 function setup(peerId = LOW, { withDirect = true } = {}) {
   const relay = createFakeRelay();
   const direct = createFakeDirect();
-  const router = createSyncTransportRouter({
+  const router = createPeerTransportRouter({
     peerId,
     relay,
     direct: withDirect ? direct.transport : undefined,
     connectTimeoutMs: 5_000,
     disconnectGraceMs: 3_000,
   });
-  let transports: ReadonlyMap<string, SyncTransportType> = new Map();
+  let transports: ReadonlyMap<string, PeerTransportType> = new Map();
   router.transports.subscribe((value) => (transports = value));
   return { relay, direct, router, transports: () => Object.fromEntries(transports) };
 }
@@ -97,27 +97,27 @@ afterEach(() => {
 });
 
 describe('syncTransportRouter state machine', () => {
-  it.each<[string, Array<Step>, SyncTransportType, boolean]>([
-    ['stays on relay while connecting', [], 'relay', false],
-    ['keeps connecting just before the timeout', [4_999], 'relay', false],
-    ['switches to direct when the channel opens', ['open'], 'direct', false],
-    ['switches to direct when the channel opens just before the timeout', [4_999, 'open'], 'direct', false],
-    ['gives up after the connect timeout', [5_000], 'relay', true],
-    ['ignores a channel that opens after the timeout', [5_000, 'open'], 'relay', true],
-    ['keeps direct after the connect timeout has passed', ['open', 10_000], 'direct', false],
-    ['falls back when the channel closes', ['open', 'closed'], 'relay', true],
-    ['falls back when the channel closes before opening', ['closed'], 'relay', true],
-    ['does not reopen after a fallback', ['open', 'closed', 'open'], 'relay', true],
-    ['keeps direct during a short interruption', ['open', 'interrupted', 2_999], 'direct', false],
-    ['falls back after a long interruption', ['open', 'interrupted', 3_000], 'relay', true],
-    ['keeps direct when the connection resumes', ['open', 'interrupted', 2_000, 'resumed', 5_000], 'direct', false],
+  it.each<[string, Array<Step>, PeerTransportType, boolean]>([
+    ['stays on relay while connecting', [], 'Relay', false],
+    ['keeps connecting just before the timeout', [4_999], 'Relay', false],
+    ['switches to direct when the channel opens', ['Open'], 'Direct', false],
+    ['switches to direct when the channel opens just before the timeout', [4_999, 'Open'], 'Direct', false],
+    ['gives up after the connect timeout', [5_000], 'Relay', true],
+    ['ignores a channel that opens after the timeout', [5_000, 'Open'], 'Relay', true],
+    ['keeps direct after the connect timeout has passed', ['Open', 10_000], 'Direct', false],
+    ['falls back when the channel closes', ['Open', 'Closed'], 'Relay', true],
+    ['falls back when the channel closes before opening', ['Closed'], 'Relay', true],
+    ['does not reopen after a fallback', ['Open', 'Closed', 'Open'], 'Relay', true],
+    ['keeps direct during a short interruption', ['Open', 'Interrupted', 2_999], 'Direct', false],
+    ['falls back after a long interruption', ['Open', 'Interrupted', 3_000], 'Relay', true],
+    ['keeps direct when the connection resumes', ['Open', 'Interrupted', 2_000, 'Resumed', 5_000], 'Direct', false],
     [
       'restarts the grace period after a resume',
-      ['open', 'interrupted', 2_000, 'resumed', 'interrupted', 2_999],
-      'direct',
+      ['Open', 'Interrupted', 2_000, 'Resumed', 'Interrupted', 2_999],
+      'Direct',
       false,
     ],
-    ['ignores interruptions while connecting', ['interrupted', 3_000, 'open'], 'direct', false],
+    ['ignores interruptions while connecting', ['Interrupted', 3_000, 'Open'], 'Direct', false],
   ])('%s', async (_label, steps, expected, disconnected) => {
     const { direct, router, transports } = setup();
     router.setPeers([HIGH]);
@@ -169,7 +169,7 @@ describe('syncTransportRouter', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(direct.disconnects).toEqual([LOW]);
-    expect(transports()).toEqual({ [LOW]: 'relay' });
+    expect(transports()).toEqual({ [LOW]: 'Relay' });
   });
 
   it.each([
@@ -202,7 +202,7 @@ describe('syncTransportRouter', () => {
 
     router.setPeers([HIGH]);
 
-    expect(transports()).toEqual({ [HIGH]: 'relay' });
+    expect(transports()).toEqual({ [HIGH]: 'Relay' });
     expect(direct.disconnects).toEqual([HIGH]);
   });
 
@@ -211,9 +211,9 @@ describe('syncTransportRouter', () => {
     router.setPeers([HIGH]);
 
     router.send(HIGH, 'before');
-    direct.events.next({ peerId: HIGH, type: 'open' });
+    direct.events.next({ peerId: HIGH, type: 'Open' });
     router.send(HIGH, 'during');
-    direct.events.next({ peerId: HIGH, type: 'closed' });
+    direct.events.next({ peerId: HIGH, type: 'Closed' });
     router.send(HIGH, 'after');
 
     expect(relay.sent.map(({ payload }) => payload)).toEqual(['before', 'after']);
@@ -222,22 +222,22 @@ describe('syncTransportRouter', () => {
 
   it('merges frames from both transports', () => {
     const { relay, direct, router } = setup(LOW);
-    const frames: Array<SyncTransportFrame> = [];
+    const frames: Array<PeerTransportFrame> = [];
     router.onFrame.subscribe((frame) => frames.push(frame));
 
-    relay.frames.next({ from: HIGH, payload: 'relay' });
-    direct.frames.next({ from: HIGH, payload: 'direct' });
+    relay.frames.next({ from: HIGH, payload: 'Relay' });
+    direct.frames.next({ from: HIGH, payload: 'Direct' });
 
     expect(frames).toEqual([
-      { from: HIGH, payload: 'relay' },
-      { from: HIGH, payload: 'direct' },
+      { from: HIGH, payload: 'Relay' },
+      { from: HIGH, payload: 'Direct' },
     ]);
   });
 
   it('closes the connection of a peer that leaves and connects again when it returns', async () => {
     const { direct, router, transports } = setup(LOW);
     router.setPeers([HIGH]);
-    direct.events.next({ peerId: HIGH, type: 'open' });
+    direct.events.next({ peerId: HIGH, type: 'Open' });
 
     router.setPeers([]);
     expect(direct.disconnects).toEqual([HIGH]);
@@ -257,7 +257,7 @@ describe('syncTransportRouter', () => {
 
     expect(router.send(HIGH, 'payload')).toBe(true);
     expect(relay.sent).toEqual([{ to: HIGH, payload: 'payload' }]);
-    expect(transports()).toEqual({ [HIGH]: 'relay' });
+    expect(transports()).toEqual({ [HIGH]: 'Relay' });
   });
 
   it('closes all connections and timers on close', async () => {
@@ -274,27 +274,28 @@ describe('syncTransportRouter', () => {
 });
 
 describe('syncTransportRouter with a session', () => {
-  let keys: SyncKeys;
+  let keys: PeerKeys;
 
   beforeAll(async () => {
     vi.useRealTimers();
-    keys = await Effect.runPromise(deriveSyncKeys('3f2504e0-4f89-41d3-9a0c-0305e82c3301'));
+    keys = await Effect.runPromise(derivePeerKeys('3f2504e0-4f89-41d3-9a0c-0305e82c3301', 'test'));
   });
 
   it('sends every chunk of a message over the same transport when the route switches mid-send', async () => {
     vi.useRealTimers();
     const { relay, direct, router } = setup(LOW);
-    const session = createSyncSession({
+    const session = createPeerSession({
       transport: router,
       relayPeers: new BehaviorSubject<ReadonlyArray<string>>([]),
       keys,
       peerId: LOW,
-      deviceName: 'A',
+      metadata: 'A',
+      decodeMetadata: (value) => value,
     });
     router.setPeers([HIGH]);
 
     const sending = session.send(HIGH, 'ping', 'x'.repeat(100_000));
-    direct.events.next({ peerId: HIGH, type: 'open' });
+    direct.events.next({ peerId: HIGH, type: 'Open' });
     await sending;
 
     expect(relay.sent).toHaveLength(0);
@@ -306,17 +307,18 @@ describe('syncTransportRouter with a session', () => {
   it('keeps a message on the relay when the route switches after it was sent', async () => {
     vi.useRealTimers();
     const { relay, direct, router } = setup(LOW);
-    const session = createSyncSession({
+    const session = createPeerSession({
       transport: router,
       relayPeers: new BehaviorSubject<ReadonlyArray<string>>([]),
       keys,
       peerId: LOW,
-      deviceName: 'A',
+      metadata: 'A',
+      decodeMetadata: (value) => value,
     });
     router.setPeers([HIGH]);
 
     await session.send(HIGH, 'ping', 'x'.repeat(100_000));
-    direct.events.next({ peerId: HIGH, type: 'open' });
+    direct.events.next({ peerId: HIGH, type: 'Open' });
 
     expect(relay.sent).toHaveLength(7);
     expect(direct.sent).toHaveLength(0);

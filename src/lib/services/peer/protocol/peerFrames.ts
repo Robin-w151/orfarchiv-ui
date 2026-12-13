@@ -1,61 +1,58 @@
 import {
-  SYNC_ADDITIONAL_DATA_PREFIX,
-  SYNC_CHUNK_BYTES,
-  SYNC_FRAME_VERSION,
-  SYNC_PROTOCOL_VERSION,
-  SYNC_REASSEMBLY_MAX_BYTES_PER_PEER,
-  SYNC_REASSEMBLY_TIMEOUT_MS,
+  PEER_CHUNK_BYTES,
+  PEER_FRAME_VERSION,
+  PEER_PROTOCOL_VERSION,
+  PEER_REASSEMBLY_MAX_BYTES_PER_PEER,
+  PEER_REASSEMBLY_TIMEOUT_MS,
 } from '#lib/configs/client.ts';
-import { SyncFrameDecodeError } from '#lib/errors/errors.ts';
-import { SyncDeviceName, type SyncKeys } from '#lib/models/sync.ts';
+import { PeerFrameDecodeError } from '#lib/errors/errors.ts';
+import type { PeerKeys } from '#lib/models/peer.ts';
 import { Effect, Result, Schema } from 'effect';
-import { decrypt, encrypt, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { decrypt, encrypt, randomId } from '#lib/services/peer/protocol/peerCrypto.ts';
 
-export const SyncFrameKind = {
+export const PeerFrameKind = {
   Hello: 'Hello',
   Bye: 'Bye',
   Signal: 'Signal',
-  SyncRequest: 'SyncRequest',
-  SyncResponse: 'SyncResponse',
 } as const;
-export type SyncFrameKind = (typeof SyncFrameKind)[keyof typeof SyncFrameKind];
+export type PeerFrameKind = (typeof PeerFrameKind)[keyof typeof PeerFrameKind];
 
-export const SyncFrame = Schema.Struct({
-  version: Schema.Literal(SYNC_FRAME_VERSION),
+export const PeerFrame = Schema.Struct({
+  version: Schema.Literal(PEER_FRAME_VERSION),
   kind: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]{0,31}$/)),
   messageId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),
   sequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   final: Schema.Boolean,
   body: Schema.String,
 });
-export type SyncFrame = typeof SyncFrame.Type;
+export type PeerFrame = typeof PeerFrame.Type;
 
-export const SyncHelloBody = Schema.Struct({
-  deviceName: SyncDeviceName,
+export const PeerHelloBody = Schema.Struct({
   protocol: Schema.Int.check(Schema.isGreaterThan(0)),
+  metadata: Schema.Unknown,
 });
-export type SyncHelloBody = typeof SyncHelloBody.Type;
+export type PeerHelloBody = typeof PeerHelloBody.Type;
 
-export interface SyncMessage {
+export interface PeerMessage {
   readonly from: string;
   readonly kind: string;
   readonly body: unknown;
 }
 
-export interface SyncFrameActivity {
+export interface PeerFrameActivity {
   readonly from: string;
   readonly kind: string;
 }
 
-const decodeSyncFrameJson = Schema.decodeUnknownResult(Schema.fromJsonString(SyncFrame));
+const decodePeerFrameJson = Schema.decodeUnknownResult(Schema.fromJsonString(PeerFrame));
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
 
-export function createHelloBody(deviceName: string) {
-  return { deviceName, protocol: SYNC_PROTOCOL_VERSION } satisfies SyncHelloBody;
+export function createHelloBody(metadata: unknown) {
+  return { protocol: PEER_PROTOCOL_VERSION, metadata } satisfies PeerHelloBody;
 }
 
-export function splitUtf8(text: string, maxBytes = SYNC_CHUNK_BYTES) {
+export function splitUtf8(text: string, maxBytes = PEER_CHUNK_BYTES) {
   const buffer = new Uint8Array(maxBytes);
   const chunks: Array<string> = [];
   let position = 0;
@@ -76,8 +73,8 @@ export function splitUtf8(text: string, maxBytes = SYNC_CHUNK_BYTES) {
 
 export function toFrames(kind: string, body: unknown, messageId = randomId()) {
   const chunks = splitUtf8(JSON.stringify(body ?? null));
-  return chunks.map((chunk, sequence): SyncFrame => ({
-    version: SYNC_FRAME_VERSION,
+  return chunks.map((chunk, sequence): PeerFrame => ({
+    version: PEER_FRAME_VERSION,
     kind,
     messageId,
     sequence,
@@ -86,24 +83,20 @@ export function toFrames(kind: string, body: unknown, messageId = randomId()) {
   }));
 }
 
-export function additionalData(roomId: string, fromPeerId: string, toPeerId: string) {
-  return textEncoder.encode(`${SYNC_ADDITIONAL_DATA_PREFIX}|${roomId}|${fromPeerId}|${toPeerId}`);
+export function additionalData({ namespace, roomId }: PeerKeys, fromPeerId: string, toPeerId: string) {
+  return textEncoder.encode(`${namespace}/v1|${roomId}|${fromPeerId}|${toPeerId}`);
 }
 
-export function encodeFrame(keys: SyncKeys, frame: SyncFrame, fromPeerId: string, toPeerId: string) {
-  return encrypt(
-    keys.key,
-    textEncoder.encode(JSON.stringify(frame)),
-    additionalData(keys.roomId, fromPeerId, toPeerId),
-  );
+export function encodeFrame(keys: PeerKeys, frame: PeerFrame, fromPeerId: string, toPeerId: string) {
+  return encrypt(keys.key, textEncoder.encode(JSON.stringify(frame)), additionalData(keys, fromPeerId, toPeerId));
 }
 
-export function decodeFrame(keys: SyncKeys, payload: string, fromPeerId: string, toPeerId: string) {
+export function decodeFrame(keys: PeerKeys, payload: string, fromPeerId: string, toPeerId: string) {
   return Effect.gen(function* () {
-    const plaintext = yield* decrypt(keys.key, payload, additionalData(keys.roomId, fromPeerId, toPeerId));
-    const result = decodeSyncFrameJson(textDecoder.decode(plaintext));
+    const plaintext = yield* decrypt(keys.key, payload, additionalData(keys, fromPeerId, toPeerId));
+    const result = decodePeerFrameJson(textDecoder.decode(plaintext));
     if (Result.isFailure(result)) {
-      return yield* Effect.fail(new SyncFrameDecodeError({ cause: result.failure }));
+      return yield* Effect.fail(new PeerFrameDecodeError({ cause: result.failure }));
     }
     return result.success;
   });
@@ -120,12 +113,12 @@ interface PendingMessage {
 const FRAME_OVERHEAD_BYTES = 64;
 
 export function createFrameReassembler({
-  timeoutMs = SYNC_REASSEMBLY_TIMEOUT_MS,
-  maxBytesPerPeer = SYNC_REASSEMBLY_MAX_BYTES_PER_PEER,
+  timeoutMs = PEER_REASSEMBLY_TIMEOUT_MS,
+  maxBytesPerPeer = PEER_REASSEMBLY_MAX_BYTES_PER_PEER,
 } = {}) {
   const buffers = new Map<string, Map<string, PendingMessage>>();
 
-  function push(from: string, frame: SyncFrame): SyncMessage | undefined {
+  function push(from: string, frame: PeerFrame): PeerMessage | undefined {
     if (frame.sequence === 0 && frame.final) {
       return parseMessage(from, frame.kind, frame.body);
     }
@@ -228,7 +221,7 @@ export function createFrameReassembler({
 
 export type FrameReassembler = ReturnType<typeof createFrameReassembler>;
 
-function parseMessage(from: string, kind: string, text: string): SyncMessage | undefined {
+function parseMessage(from: string, kind: string, text: string): PeerMessage | undefined {
   try {
     return { from, kind, body: JSON.parse(text) };
   } catch {

@@ -1,59 +1,55 @@
-import { SyncTransportType, type SyncKeys, type SyncPeer } from '#lib/models/sync.ts';
+import { PeerTransportType, type Peer, type PeerKeys } from '#lib/models/peer.ts';
 import { Effect, Exit, Schema } from 'effect';
 import { BehaviorSubject, Subject, concatMap, map, merge, type Observable } from 'rxjs';
 import {
-  SyncFrameKind,
-  SyncHelloBody,
+  PeerFrameKind,
+  PeerHelloBody,
   createFrameReassembler,
   createHelloBody,
   decodeFrame,
   encodeFrame,
   toFrames,
-  type SyncFrameActivity,
-  type SyncMessage,
-} from '#lib/services/sync/protocol/syncFrames.ts';
-import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+  type PeerFrameActivity,
+  type PeerMessage,
+} from '#lib/services/peer/protocol/peerFrames.ts';
+import type { PeerTransport, PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 
-export interface SyncSessionOptions {
-  readonly transport: SyncTransport;
+export interface PeerSessionOptions<TMetadata> {
+  readonly transport: PeerTransport;
   readonly relayPeers: Observable<ReadonlyArray<string>>;
-  readonly keys: SyncKeys;
+  readonly keys: PeerKeys;
   readonly peerId: string;
-  readonly deviceName: string;
+  readonly metadata: TMetadata;
+  readonly decodeMetadata: (value: unknown) => TMetadata | undefined;
   readonly now?: () => number;
 }
 
-const isHelloBody = Schema.is(SyncHelloBody);
+const isHelloBody = Schema.is(PeerHelloBody);
 
-export function sortPeers(peers: Iterable<SyncPeer>) {
-  return [...peers].toSorted(
-    (a, b) => a.deviceName.localeCompare(b.deviceName, 'de') || comparePeerIds(a.peerId, b.peerId),
-  );
-}
-
-function comparePeerIds(a: string, b: string) {
+export function comparePeerIds(a: string, b: string) {
   if (a === b) {
     return 0;
   }
   return a < b ? -1 : 1;
 }
 
-export function createSyncSession({
+export function createPeerSession<TMetadata>({
   transport,
   relayPeers,
   keys,
   peerId,
-  deviceName: initialDeviceName,
+  metadata: initialMetadata,
+  decodeMetadata,
   now = Date.now,
-}: SyncSessionOptions) {
-  const peers$ = new BehaviorSubject<Array<SyncPeer>>([]);
-  const messages$ = new Subject<SyncMessage>();
-  const activity$ = new Subject<SyncFrameActivity>();
+}: PeerSessionOptions<TMetadata>) {
+  const peers$ = new BehaviorSubject<Array<Peer<TMetadata>>>([]);
+  const messages$ = new Subject<PeerMessage>();
+  const activity$ = new Subject<PeerFrameActivity>();
   const reassembler = createFrameReassembler();
   const knownRelayPeers = new Set<string>();
   const greeted = new Set<string>();
-  const peers = new Map<string, SyncPeer>();
-  let deviceName = initialDeviceName;
+  const peers = new Map<string, Peer<TMetadata>>();
+  let metadata = initialMetadata;
   let closed = false;
 
   const subscription = merge(
@@ -91,7 +87,7 @@ export function createSyncSession({
     publishPeers();
   }
 
-  async function handleFrame({ from, payload }: SyncTransportFrame) {
+  async function handleFrame({ from, payload }: PeerTransportFrame) {
     const exit = await Effect.runPromiseExit(decodeFrame(keys, payload, from, peerId));
     if (closed || Exit.isFailure(exit)) {
       return;
@@ -107,10 +103,10 @@ export function createSyncSession({
     }
 
     switch (message.kind) {
-      case SyncFrameKind.Hello:
+      case PeerFrameKind.Hello:
         handleHello(from, message.body);
         break;
-      case SyncFrameKind.Bye:
+      case PeerFrameKind.Bye:
         peers.delete(from);
         reassembler.dropPeer(from);
         publishPeers();
@@ -123,14 +119,15 @@ export function createSyncSession({
   }
 
   function handleHello(from: string, body: unknown) {
-    if (!isHelloBody(body)) {
+    const remoteMetadata = isHelloBody(body) ? decodeMetadata(body.metadata) : undefined;
+    if (remoteMetadata === undefined) {
       return;
     }
     const existing = peers.get(from);
     peers.set(from, {
       peerId: from,
-      deviceName: body.deviceName,
-      transport: existing?.transport ?? SyncTransportType.Relay,
+      metadata: remoteMetadata,
+      transport: existing?.transport ?? PeerTransportType.Relay,
       connectedSince: existing?.connectedSince ?? now(),
     });
     if (!greeted.has(from)) {
@@ -147,12 +144,12 @@ export function createSyncSession({
 
   function greet(id: string) {
     greeted.add(id);
-    void send(id, SyncFrameKind.Hello, createHelloBody(deviceName));
+    void send(id, PeerFrameKind.Hello, createHelloBody(metadata));
   }
 
   function publishPeers() {
     if (!closed) {
-      peers$.next(sortPeers(peers.values()));
+      peers$.next([...peers.values()].toSorted((a, b) => comparePeerIds(a.peerId, b.peerId)));
     }
   }
 
@@ -166,18 +163,18 @@ export function createSyncSession({
     return !closed && payloads.every((payload) => transport.send(to, payload));
   }
 
-  function setDeviceName(name: string) {
-    if (name === deviceName) {
+  function setMetadata(next: TMetadata) {
+    if (JSON.stringify(next) === JSON.stringify(metadata)) {
       return;
     }
-    deviceName = name;
+    metadata = next;
     for (const id of greeted) {
-      void send(id, SyncFrameKind.Hello, createHelloBody(deviceName));
+      void send(id, PeerFrameKind.Hello, createHelloBody(metadata));
     }
   }
 
   async function sayBye() {
-    await Promise.all([...greeted].map((id) => send(id, SyncFrameKind.Bye, null)));
+    await Promise.all([...greeted].map((id) => send(id, PeerFrameKind.Bye, null)));
   }
 
   function close() {
@@ -201,10 +198,10 @@ export function createSyncSession({
     messages: messages$.asObservable(),
     activity: activity$.asObservable(),
     send,
-    setDeviceName,
+    setMetadata,
     sayBye,
     close,
   };
 }
 
-export type SyncSession = ReturnType<typeof createSyncSession>;
+export type PeerSession<TMetadata> = ReturnType<typeof createPeerSession<TMetadata>>;

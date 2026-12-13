@@ -1,26 +1,26 @@
-import { SYNC_WEBRTC_CONNECT_TIMEOUT_MS, SYNC_WEBRTC_DISCONNECT_GRACE_MS } from '#lib/configs/client.ts';
-import { SyncTransportType } from '#lib/models/sync.ts';
+import { PEER_WEBRTC_CONNECT_TIMEOUT_MS, PEER_WEBRTC_DISCONNECT_GRACE_MS } from '#lib/configs/client.ts';
+import { PeerTransportType } from '#lib/models/peer.ts';
 import { BehaviorSubject, EMPTY, merge } from 'rxjs';
-import type { SyncTransport } from '#lib/services/sync/transport/syncTransport.ts';
+import type { PeerTransport } from '#lib/services/peer/transport/peerTransport.ts';
 import {
   WebRtcEventType,
   decodeSignal,
   type WebRtcEvent,
   type WebRtcTransport,
-} from '#lib/services/sync/transport/webRtcTransport.ts';
+} from '#lib/services/peer/transport/webRtcTransport.ts';
 
-export interface SyncTransportRouterOptions {
+export interface PeerTransportRouterOptions {
   readonly peerId: string;
-  readonly relay: SyncTransport;
+  readonly relay: PeerTransport;
   readonly direct?: WebRtcTransport;
   readonly connectTimeoutMs?: number;
   readonly disconnectGraceMs?: number;
 }
 
 const RouteState = {
-  Connecting: 'connecting',
-  Direct: 'direct',
-  Relay: 'relay',
+  Connecting: 'Connecting',
+  Direct: 'Direct',
+  Relay: 'Relay',
 } as const;
 type RouteState = (typeof RouteState)[keyof typeof RouteState];
 
@@ -30,16 +30,16 @@ interface Route {
   graceTimer?: ReturnType<typeof setTimeout>;
 }
 
-export function createSyncTransportRouter({
+export function createPeerTransportRouter({
   peerId,
   relay,
   direct,
-  connectTimeoutMs = SYNC_WEBRTC_CONNECT_TIMEOUT_MS,
-  disconnectGraceMs = SYNC_WEBRTC_DISCONNECT_GRACE_MS,
-}: SyncTransportRouterOptions) {
+  connectTimeoutMs = PEER_WEBRTC_CONNECT_TIMEOUT_MS,
+  disconnectGraceMs = PEER_WEBRTC_DISCONNECT_GRACE_MS,
+}: PeerTransportRouterOptions) {
   const knownPeers = new Set<string>();
   const routes = new Map<string, Route>();
-  const transports$ = new BehaviorSubject<ReadonlyMap<string, SyncTransportType>>(new Map());
+  const transports$ = new BehaviorSubject<ReadonlyMap<string, PeerTransportType>>(new Map());
   const subscription = direct?.events.subscribe(handleDirectEvent);
   let closed = false;
 
@@ -156,7 +156,7 @@ export function createSyncTransportRouter({
   }
 
   function transportOf(remotePeerId: string) {
-    return routes.get(remotePeerId)?.state === RouteState.Direct ? SyncTransportType.Direct : SyncTransportType.Relay;
+    return routes.get(remotePeerId)?.state === RouteState.Direct ? PeerTransportType.Direct : PeerTransportType.Relay;
   }
 
   function publish() {
@@ -166,7 +166,7 @@ export function createSyncTransportRouter({
   }
 
   function send(to: string, payload: string) {
-    if (direct && transportOf(to) === SyncTransportType.Direct) {
+    if (direct && transportOf(to) === PeerTransportType.Direct) {
       return direct.send(to, payload);
     }
     return relay.send(to, payload);
@@ -198,4 +198,4 @@ export function createSyncTransportRouter({
   };
 }
 
-export type SyncTransportRouter = ReturnType<typeof createSyncTransportRouter>;
+export type PeerTransportRouter = ReturnType<typeof createPeerTransportRouter>;

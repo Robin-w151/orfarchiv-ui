@@ -2,17 +2,17 @@
   import Item from '#lib/components/shared/content/Item.svelte';
   import Button from '#lib/components/shared/controls/Button.svelte';
   import ConicGradientSpinner from '#lib/components/shared/loading/ConicGradientSpinner.svelte';
+  import { type SyncPeer } from '#lib/models/sync.ts';
   import {
-    SyncErrorCode,
-    SyncStatusType,
-    SyncTransportType,
-    type SyncPeer,
-    type SyncStatus,
-  } from '#lib/models/sync.ts';
+    PeerConnectionErrorCode,
+    PeerConnectionStatusType,
+    PeerTransportType,
+    type PeerConnectionStatus,
+  } from '#lib/models/peer.ts';
   import { RELAY_MAX_PEERS_PER_ROOM } from '#common/relay/relay.constants.ts';
 
   interface Props {
-    status: SyncStatus;
+    status: PeerConnectionStatus;
     peers: ReadonlyArray<SyncPeer>;
     pullingPeerId?: string;
     onPull?: (peer: SyncPeer) => void;
@@ -37,39 +37,39 @@
   const deviceClass = 'flex flex-wrap items-center gap-2 min-w-0';
   const pullButtonClass = 'w-max';
 
-  function getStatusText(status: SyncStatus): string {
+  function getStatusText(status: PeerConnectionStatus): string {
     switch (status.type) {
-      case SyncStatusType.Connected:
+      case PeerConnectionStatusType.Connected:
         return 'Verbunden';
-      case SyncStatusType.Connecting:
+      case PeerConnectionStatusType.Connecting:
         return 'Verbinde…';
-      case SyncStatusType.Offline:
+      case PeerConnectionStatusType.Offline:
         return 'Offline';
-      case SyncStatusType.Disabled:
+      case PeerConnectionStatusType.Disabled:
         return 'Nicht verbunden';
-      case SyncStatusType.Error:
-        return status.code === SyncErrorCode.RoomFull
+      case PeerConnectionStatusType.Error:
+        return status.code === PeerConnectionErrorCode.RoomFull
           ? `Zu viele Geräte verbunden (maximal ${RELAY_MAX_PEERS_PER_ROOM})`
           : 'Diese Version wird vom Server nicht mehr unterstützt. Bitte die App aktualisieren.';
     }
   }
 
-  function getStatusDotClass(status: SyncStatus): string {
+  function getStatusDotClass(status: PeerConnectionStatus): string {
     switch (status.type) {
-      case SyncStatusType.Connected:
+      case PeerConnectionStatusType.Connected:
         return 'bg-green-600 dark:bg-green-500';
-      case SyncStatusType.Connecting:
+      case PeerConnectionStatusType.Connecting:
         return 'bg-amber-500 dark:bg-amber-400';
-      case SyncStatusType.Offline:
-      case SyncStatusType.Disabled:
+      case PeerConnectionStatusType.Offline:
+      case PeerConnectionStatusType.Disabled:
         return 'bg-gray-400 dark:bg-gray-500';
-      case SyncStatusType.Error:
+      case PeerConnectionStatusType.Error:
         return 'bg-red-600 dark:bg-red-500';
     }
   }
 
   function getTransportLabel(peer: SyncPeer): string {
-    return peer.transport === SyncTransportType.Direct ? 'Direkt' : 'Relay';
+    return peer.transport === PeerTransportType.Direct ? 'Direkt' : 'Relay';
   }
 </script>
 

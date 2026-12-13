@@ -1,5 +1,5 @@
 import { Effect, Result } from 'effect';
-import { normalizeSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { normalizeSecret } from '#lib/services/sync/syncSecret.ts';
 
 const SYNC_LINK_PATH = '/settings';
 const SYNC_FRAGMENT_KEY = 'sync';

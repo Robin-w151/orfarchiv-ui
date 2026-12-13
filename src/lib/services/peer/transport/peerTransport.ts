@@ -1,11 +1,11 @@
 import type { Observable } from 'rxjs';
 
-export interface SyncTransportFrame {
+export interface PeerTransportFrame {
   readonly from: string;
   readonly payload: string;
 }
 
-export interface SyncTransport {
+export interface PeerTransport {
   send: (peerId: string, payload: string) => boolean;
-  readonly onFrame: Observable<SyncTransportFrame>;
+  readonly onFrame: Observable<PeerTransportFrame>;
 }

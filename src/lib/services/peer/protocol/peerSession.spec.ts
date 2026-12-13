@@ -1,17 +1,21 @@
 import { RELAY_MAX_MESSAGE_BYTES } from '#common/relay/relay.constants.ts';
 import { encodeRelayClientMessage } from '#common/relay/relay.ts';
-import { SYNC_CHUNK_BYTES } from '#lib/configs/client.ts';
-import type { SyncKeys, SyncPeer } from '#lib/models/sync.ts';
-import { Effect } from 'effect';
+import { PEER_CHUNK_BYTES } from '#lib/configs/client.ts';
+import type { Peer, PeerKeys } from '#lib/models/peer.ts';
+import { Effect, Option, Schema } from 'effect';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
-import { SyncFrameKind, encodeFrame, toFrames, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
-import { createSyncSession, sortPeers, type SyncSession } from '#lib/services/sync/protocol/syncSession.ts';
-import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import { derivePeerKeys, randomId } from '#lib/services/peer/protocol/peerCrypto.ts';
+import { PeerFrameKind, encodeFrame, toFrames, type PeerMessage } from '#lib/services/peer/protocol/peerFrames.ts';
+import { createPeerSession, type PeerSession } from '#lib/services/peer/protocol/peerSession.ts';
+import type { PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
+
+const TestMetadata = Schema.Struct({ deviceName: Schema.String.check(Schema.isMinLength(1)) });
+type TestMetadata = typeof TestMetadata.Type;
+const decodeTestMetadata = Schema.decodeUnknownOption(TestMetadata);
 
 interface Sent {
   from: string;
@@ -19,18 +23,18 @@ interface Sent {
   payload: string;
 }
 
-let keys: SyncKeys;
-let otherKeys: SyncKeys;
+let keys: PeerKeys;
+let otherKeys: PeerKeys;
 
 beforeAll(async () => {
-  keys = await Effect.runPromise(deriveSyncKeys(SECRET));
-  otherKeys = await Effect.runPromise(deriveSyncKeys(OTHER_SECRET));
+  keys = await Effect.runPromise(derivePeerKeys(SECRET, 'test'));
+  otherKeys = await Effect.runPromise(derivePeerKeys(OTHER_SECRET, 'test'));
 });
 
 function createHub() {
   const members = new Map<
     string,
-    { frames: Subject<SyncTransportFrame>; peers: BehaviorSubject<ReadonlyArray<string>>; announced: boolean }
+    { frames: Subject<PeerTransportFrame>; peers: BehaviorSubject<ReadonlyArray<string>>; announced: boolean }
   >();
   const sent: Array<Sent> = [];
   let intercept: (sent: Sent) => Sent | undefined = (value) => value;
@@ -52,14 +56,14 @@ function createHub() {
 
   function connect(
     id: string,
-    sessionKeys: SyncKeys,
+    sessionKeys: PeerKeys,
     deviceName: string,
     { now, announced = true }: { now?: () => number; announced?: boolean } = {},
   ) {
-    const frames = new Subject<SyncTransportFrame>();
+    const frames = new Subject<PeerTransportFrame>();
     const peers = new BehaviorSubject<ReadonlyArray<string>>([]);
     members.set(id, { frames, peers, announced });
-    const session = createSyncSession({
+    const session = createPeerSession<TestMetadata>({
       transport: {
         send: (to, payload) => {
           const message = { from: id, to, payload };
@@ -72,7 +76,8 @@ function createHub() {
       relayPeers: peers.asObservable(),
       keys: sessionKeys,
       peerId: id,
-      deviceName,
+      metadata: { deviceName },
+      decodeMetadata: (value) => Option.getOrUndefined(decodeTestMetadata(value)),
       now,
     });
     broadcast();
@@ -97,14 +102,14 @@ function createHub() {
   };
 }
 
-function watch(session: SyncSession) {
-  const state = { peers: [] as Array<SyncPeer>, messages: [] as Array<SyncMessage> };
+function watch(session: PeerSession<TestMetadata>) {
+  const state = { peers: [] as Array<Peer<TestMetadata>>, messages: [] as Array<PeerMessage> };
   session.peers.subscribe((peers) => (state.peers = peers));
   session.messages.subscribe((message) => state.messages.push(message));
   return state;
 }
 
-async function settle(sender: SyncSession, receiverId: string, receiver: ReturnType<typeof watch>) {
+async function settle(sender: PeerSession<TestMetadata>, receiverId: string, receiver: ReturnType<typeof watch>) {
   const token = randomId();
   await sender.send(receiverId, 'ping', token);
   await vi.waitFor(() =>
@@ -116,11 +121,11 @@ function sentBetween(hub: ReturnType<typeof createHub>, from: string, to: string
   return hub.sent.filter((message) => message.from === from && message.to === to).length;
 }
 
-function names(peers: Array<SyncPeer>) {
-  return peers.map((peer) => peer.deviceName);
+function names(peers: Array<Peer<TestMetadata>>) {
+  return peers.map((peer) => peer.metadata.deviceName).toSorted();
 }
 
-describe('syncSession presence', () => {
+describe('peerSession presence', () => {
   it('lists peers once their hello decrypts', async () => {
     const hub = createHub();
     const idA = randomId();
@@ -129,7 +134,9 @@ describe('syncSession presence', () => {
     const b = watch(hub.connect(idB, keys, 'Handy'));
 
     await vi.waitFor(() => {
-      expect(a.peers).toEqual([{ peerId: idB, deviceName: 'Handy', transport: 'relay', connectedSince: 1000 }]);
+      expect(a.peers).toEqual([
+        { peerId: idB, metadata: { deviceName: 'Handy' }, transport: 'Relay', connectedSince: 1000 },
+      ]);
       expect(names(b.peers)).toEqual(['Laptop']);
     });
   });
@@ -164,15 +171,6 @@ describe('syncSession presence', () => {
     expect(names(a.peers)).toEqual(['B']);
     expect(names(b.peers)).toEqual(['A']);
     expect(names(c.peers)).toEqual(['D']);
-  });
-
-  it('sorts peers by device name', () => {
-    const peer = (deviceName: string, peerId: string) =>
-      ({ peerId, deviceName, transport: 'relay', connectedSince: 0 }) as const;
-
-    const sorted = sortPeers([peer('Zebra', '1'), peer('Äpfel', '2'), peer('Apfel', '3'), peer('Apfel', '0')]);
-
-    expect(sorted.map((p) => p.peerId)).toEqual(['0', '3', '2', '1']);
   });
 
   it('removes peers that leave the relay', async () => {
@@ -216,7 +214,7 @@ describe('syncSession presence', () => {
     await vi.waitFor(() => expect(names(a.peers)).toEqual(['B']));
     const connectedSince = a.peers[0].connectedSince;
 
-    b.setDeviceName('Tablet');
+    b.setMetadata({ deviceName: 'Tablet' });
 
     await vi.waitFor(() => expect(names(a.peers)).toEqual(['Tablet']));
     expect(a.peers[0].connectedSince).toBe(connectedSince);
@@ -252,7 +250,7 @@ describe('syncSession presence', () => {
     const intruder = randomId();
 
     const payload = await Effect.runPromise(
-      encodeFrame(keys, toFrames(SyncFrameKind.Hello, { deviceName: '', protocol: 1 })[0], intruder, idA),
+      encodeFrame(keys, toFrames(PeerFrameKind.Hello, { protocol: 1, metadata: { deviceName: '' } })[0], intruder, idA),
     );
     hub.inject({ from: intruder, to: idA, payload });
     await settle(b, idA, a);
@@ -272,7 +270,7 @@ describe('syncSession presence', () => {
     hub.setIntercept((message) => (message.from === idA && message.to === idB ? { ...message, from: idC } : message));
     hub.sent.length = 0;
 
-    a.setDeviceName('Renamed');
+    a.setMetadata({ deviceName: 'Renamed' });
     await a.send(idB, 'test', 'relabelled');
     await vi.waitFor(() => expect(sentBetween(hub, idA, idB)).toBe(2));
     await settle(c, idB, b);
@@ -282,7 +280,7 @@ describe('syncSession presence', () => {
   });
 });
 
-describe('syncSession messages', () => {
+describe('peerSession messages', () => {
   it('chunks a 100 KiB message into relay frames of at most 64 KiB', async () => {
     const hub = createHub();
     const idA = randomId();
@@ -296,7 +294,7 @@ describe('syncSession messages', () => {
     await expect(a.send(idB, 'test', body)).resolves.toBe(true);
 
     await vi.waitFor(() => expect(b.messages).toEqual([{ from: idA, kind: 'test', body }]));
-    expect(hub.sent.length).toBeGreaterThan(Math.ceil(JSON.stringify(body).length / SYNC_CHUNK_BYTES) - 1);
+    expect(hub.sent.length).toBeGreaterThan(Math.ceil(JSON.stringify(body).length / PEER_CHUNK_BYTES) - 1);
     for (const { to, payload } of hub.sent) {
       const relayFrame = encodeRelayClientMessage({ type: 'send', to, payload });
       expect(new TextEncoder().encode(relayFrame).length).toBeLessThanOrEqual(RELAY_MAX_MESSAGE_BYTES);
@@ -320,7 +318,7 @@ describe('syncSession messages', () => {
       to: idB,
       payload: await Effect.runPromise(encodeFrame(keys, toFrames('test', 1)[0], stranger, idB)),
     });
-    const body = 'x'.repeat(3 * SYNC_CHUNK_BYTES);
+    const body = 'x'.repeat(3 * PEER_CHUNK_BYTES);
 
     await a.send(idB, 'test', body);
 
@@ -361,6 +359,11 @@ describe('syncSession messages', () => {
 
 function encodeHello(from: string, to: string, encodeKeys = keys) {
   return Effect.runPromise(
-    encodeFrame(encodeKeys, toFrames(SyncFrameKind.Hello, { deviceName: 'Intruder', protocol: 1 })[0], from, to),
+    encodeFrame(
+      encodeKeys,
+      toFrames(PeerFrameKind.Hello, { protocol: 1, metadata: { deviceName: 'Intruder' } })[0],
+      from,
+      to,
+    ),
   );
 }

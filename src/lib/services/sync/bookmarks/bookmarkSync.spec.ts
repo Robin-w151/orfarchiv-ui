@@ -1,7 +1,8 @@
 import 'fake-indexeddb/auto';
 import { SYNC_PULL_NOTIFICATION_INTERVAL_MS, SYNC_PULL_TIMEOUT_MS } from '#lib/configs/client.ts';
 import { BookmarkPullErrorReason } from '#lib/errors/errors.ts';
-import type { SyncKeys, SyncPeer } from '#lib/models/sync.ts';
+import type { SyncDeviceMetadata, SyncPeer } from '#lib/models/sync.ts';
+import type { PeerKeys } from '#lib/models/peer.ts';
 import type { Story } from '#lib/models/story.ts';
 import { mergeBookmarks, type BookmarkMergeResult } from '#lib/stores/bookmarks.ts';
 import BookmarksDb from '#lib/stores/persistence/bookmarksDb.ts';
@@ -9,11 +10,15 @@ import { Cause, Effect, Exit, Option } from 'effect';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { readable, writable } from 'svelte/store';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBookmarkSync, type BookmarkSyncOptions } from '#lib/services/sync/bookmarks/bookmarkSync.ts';
-import { deriveSyncKeys, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
-import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
-import { createSyncSession } from '#lib/services/sync/protocol/syncSession.ts';
-import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import {
+  BookmarkSyncMessageKind,
+  createBookmarkSync,
+  type BookmarkSyncOptions,
+} from '#lib/services/sync/bookmarks/bookmarkSync.ts';
+import { derivePeerKeys, randomId } from '#lib/services/peer/protocol/peerCrypto.ts';
+import { PeerFrameKind, type PeerFrameActivity, type PeerMessage } from '#lib/services/peer/protocol/peerFrames.ts';
+import { createPeerSession } from '#lib/services/peer/protocol/peerSession.ts';
+import type { PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const SOURCE = 'source-peer-id-0000000';
@@ -33,12 +38,12 @@ function story(id: string, overrides: Partial<Story> = {}): Story {
 }
 
 function peer(peerId: string, deviceName: string): SyncPeer {
-  return { peerId, deviceName, transport: 'relay', connectedSince: 0 };
+  return { peerId, deviceName, transport: 'Relay', connectedSince: 0 };
 }
 
 function createFakeClient(initialPeers: Array<SyncPeer>) {
-  const messages = new Subject<SyncMessage>();
-  const activity = new Subject<SyncFrameActivity>();
+  const messages = new Subject<PeerMessage>();
+  const activity = new Subject<PeerFrameActivity>();
   const peers = writable(initialPeers);
   const sent: Array<{ to: string; kind: string; body: unknown }> = [];
   let sendResult = true;
@@ -55,7 +60,7 @@ function createFakeClient(initialPeers: Array<SyncPeer>) {
     },
     sent,
     peers,
-    receive: (message: SyncMessage) => {
+    receive: (message: PeerMessage) => {
       activity.next({ from: message.from, kind: message.kind });
       messages.next(message);
     },
@@ -81,8 +86,8 @@ function createRequester(overrides: Partial<BookmarkSyncOptions> = {}) {
 }
 
 async function requestIdOf(fake: { sent: Array<{ kind: string; body: unknown }> }) {
-  await vi.waitFor(() => expect(fake.sent.some((entry) => entry.kind === SyncFrameKind.SyncRequest)).toBe(true));
-  const request = fake.sent.findLast((entry) => entry.kind === SyncFrameKind.SyncRequest);
+  await vi.waitFor(() => expect(fake.sent.some((entry) => entry.kind === BookmarkSyncMessageKind.Request)).toBe(true));
+  const request = fake.sent.findLast((entry) => entry.kind === BookmarkSyncMessageKind.Request);
   return (request?.body as { requestId: string }).requestId;
 }
 
@@ -105,10 +110,14 @@ describe('pullBookmarks', () => {
     const pull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     const requestId = await requestIdOf({ sent });
 
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A'), story('B')] } });
+    receive({
+      from: SOURCE,
+      kind: BookmarkSyncMessageKind.Response,
+      body: { requestId, stories: [story('A'), story('B')] },
+    });
 
     expect(await pull).toEqual(Exit.succeed({ added: 2, markedViewed: 0, skippedInvalid: 0 }));
-    expect(sent).toEqual([{ to: SOURCE, kind: SyncFrameKind.SyncRequest, body: { requestId } }]);
+    expect(sent).toEqual([{ to: SOURCE, kind: BookmarkSyncMessageKind.Request, body: { requestId } }]);
     expect(requestId).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(mergeStories).toHaveBeenCalledWith([story('A'), story('B')]);
   });
@@ -120,7 +129,7 @@ describe('pullBookmarks', () => {
 
     receive({
       from: SOURCE,
-      kind: SyncFrameKind.SyncResponse,
+      kind: BookmarkSyncMessageKind.Response,
       body: { requestId, stories: [story('A'), { id: 'B', url: 'not a url' }, story('C')] },
     });
 
@@ -137,8 +146,12 @@ describe('pullBookmarks', () => {
     const pull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     const requestId = await requestIdOf({ sent });
 
-    receive({ from, kind: SyncFrameKind.SyncResponse, body: { requestId: pickRequestId(requestId), stories: [] } });
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
+    receive({
+      from,
+      kind: BookmarkSyncMessageKind.Response,
+      body: { requestId: pickRequestId(requestId), stories: [] },
+    });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [story('A')] } });
 
     expect(await pull).toEqual(Exit.succeed({ added: 1, markedViewed: 0, skippedInvalid: 0 }));
     expect(mergeStories).toHaveBeenCalledTimes(1);
@@ -148,13 +161,17 @@ describe('pullBookmarks', () => {
     const { sync, sent, receive, mergeStories } = createRequester();
     const pull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     const requestId = await requestIdOf({ sent });
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [] } });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [] } });
     await pull;
 
     const secondPull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     const secondRequestId = await requestIdOf({ sent });
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId: secondRequestId, stories: [] } });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [story('A')] } });
+    receive({
+      from: SOURCE,
+      kind: BookmarkSyncMessageKind.Response,
+      body: { requestId: secondRequestId, stories: [] },
+    });
 
     expect(secondRequestId).not.toBe(requestId);
     expect(await secondPull).toEqual(Exit.succeed({ added: 0, markedViewed: 0, skippedInvalid: 0 }));
@@ -168,7 +185,7 @@ describe('pullBookmarks', () => {
     const requestId = await requestIdOf({ sent });
 
     await vi.advanceTimersByTimeAsync(SYNC_PULL_TIMEOUT_MS);
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [story('A')] } });
 
     expect(failureReason(await pull)).toBe(BookmarkPullErrorReason.Timeout);
     expect(mergeStories).not.toHaveBeenCalled();
@@ -184,10 +201,10 @@ describe('pullBookmarks', () => {
 
     for (let index = 0; index < 3; index++) {
       await vi.advanceTimersByTimeAsync(SYNC_PULL_TIMEOUT_MS - 1);
-      chunk(SOURCE, SyncFrameKind.SyncResponse);
+      chunk(SOURCE, BookmarkSyncMessageKind.Response);
     }
-    chunk(OTHER, SyncFrameKind.SyncResponse);
-    chunk(SOURCE, SyncFrameKind.Hello);
+    chunk(OTHER, BookmarkSyncMessageKind.Response);
+    chunk(SOURCE, PeerFrameKind.Hello);
     await vi.advanceTimersByTimeAsync(SYNC_PULL_TIMEOUT_MS - 1);
     expect(settled).toBe(false);
 
@@ -199,7 +216,7 @@ describe('pullBookmarks', () => {
     const { sync, sent, chunk, peers, mergeStories } = createRequester();
     const pull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     await requestIdOf({ sent });
-    chunk(SOURCE, SyncFrameKind.SyncResponse);
+    chunk(SOURCE, BookmarkSyncMessageKind.Response);
 
     peers.set([]);
 
@@ -234,7 +251,7 @@ describe('pullBookmarks', () => {
       BookmarkPullErrorReason.TransferFailed,
     );
 
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [] } });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [] } });
     expect(Exit.isSuccess(await first)).toBe(true);
   });
 
@@ -245,7 +262,7 @@ describe('pullBookmarks', () => {
     const pull = Effect.runPromiseExit(sync.pullBookmarks(SOURCE));
     const requestId = await requestIdOf({ sent });
 
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Response, body: { requestId, stories: [story('A')] } });
 
     const exit = await pull;
     expect(failureReason(exit)).toBe(BookmarkPullErrorReason.MergeFailed);
@@ -273,8 +290,8 @@ describe('sync-request responder', () => {
     return { ...fake, notify, readStories, finishRead: () => pendingReads.splice(0).forEach((resolve) => resolve()) };
   }
 
-  function request(requestId = randomId(), from = SOURCE): SyncMessage {
-    return { from, kind: SyncFrameKind.SyncRequest, body: { requestId } };
+  function request(requestId = randomId(), from = SOURCE): PeerMessage {
+    return { from, kind: BookmarkSyncMessageKind.Request, body: { requestId } };
   }
 
   it('answers with the full stories table and only requestId and stories', async () => {
@@ -286,7 +303,11 @@ describe('sync-request responder', () => {
 
     await vi.waitFor(() =>
       expect(sent).toEqual([
-        { to: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A', { title: 'X' })] } },
+        {
+          to: SOURCE,
+          kind: BookmarkSyncMessageKind.Response,
+          body: { requestId, stories: [story('A', { title: 'X' })] },
+        },
       ]),
     );
   });
@@ -334,7 +355,7 @@ describe('sync-request responder', () => {
   it.each([[{}], [{ requestId: 'short' }], [null]])('ignores a request with body %j', (body) => {
     const { receive, readStories, notify } = createSource();
 
-    receive({ from: SOURCE, kind: SyncFrameKind.SyncRequest, body });
+    receive({ from: SOURCE, kind: BookmarkSyncMessageKind.Request, body });
 
     expect(readStories).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
@@ -342,11 +363,11 @@ describe('sync-request responder', () => {
 });
 
 describe('bookmark pull over sync sessions', () => {
-  let keys: SyncKeys;
+  let keys: PeerKeys;
   let db: BookmarksDb;
 
   beforeAll(async () => {
-    keys = await Effect.runPromise(deriveSyncKeys(SECRET));
+    keys = await Effect.runPromise(derivePeerKeys(SECRET, 'test'));
   });
 
   beforeEach(() => {
@@ -359,12 +380,12 @@ describe('bookmark pull over sync sessions', () => {
 
   function connectPair() {
     const ids = [randomId(), randomId()] as const;
-    const frames = new Map(ids.map((id) => [id, new Subject<SyncTransportFrame>()]));
+    const frames = new Map(ids.map((id) => [id, new Subject<PeerTransportFrame>()]));
     const relayPeers = new BehaviorSubject<ReadonlyArray<string>>(ids);
     const frameLimits = new Map<string, number>();
 
     const sessions = ids.map((id, index) =>
-      createSyncSession({
+      createPeerSession<SyncDeviceMetadata>({
         transport: {
           send: (to, payload) => {
             const limit = frameLimits.get(to) ?? Infinity;
@@ -379,7 +400,8 @@ describe('bookmark pull over sync sessions', () => {
         relayPeers: relayPeers.asObservable(),
         keys,
         peerId: id,
-        deviceName: index === 0 ? 'Laptop' : 'Handy',
+        metadata: { deviceName: index === 0 ? 'Laptop' : 'Handy' },
+        decodeMetadata: (value) => value as SyncDeviceMetadata,
       }),
     );
     const clients = sessions.map((session) => ({
@@ -387,7 +409,9 @@ describe('bookmark pull over sync sessions', () => {
       messages: session.messages,
       activity: session.activity,
       peers: readable<Array<SyncPeer>>([], (set) => {
-        const subscription = session.peers.subscribe(set);
+        const subscription = session.peers.subscribe((list) =>
+          set(list.map(({ metadata, ...peer }) => ({ ...peer, deviceName: metadata.deviceName }))),
+        );
         return () => subscription.unsubscribe();
       }),
     }));
@@ -422,7 +446,7 @@ describe('bookmark pull over sync sessions', () => {
     );
     await db.stories.bulkAdd([story('story-0000'), story('local-only')]);
     const notify = vi.fn();
-    const chunks: Array<SyncFrameActivity> = [];
+    const chunks: Array<PeerFrameActivity> = [];
     clients[0].activity.subscribe((event) => chunks.push(event));
 
     const requester = createBookmarkSync({
@@ -438,7 +462,7 @@ describe('bookmark pull over sync sessions', () => {
     expect(result).toEqual({ added: 1999, markedViewed: 0, skippedInvalid: 0 });
     expect(await db.stories.count()).toBe(2001);
     expect((await db.stories.get('story-0001'))?.isViewed).toBe(1);
-    expect(chunks.filter((event) => event.kind === SyncFrameKind.SyncResponse).length).toBeGreaterThan(20);
+    expect(chunks.filter((event) => event.kind === BookmarkSyncMessageKind.Response).length).toBeGreaterThan(20);
     expect(notify).toHaveBeenCalledExactlyOnceWith('Laptop');
   });
 
@@ -449,7 +473,7 @@ describe('bookmark pull over sync sessions', () => {
     const before = await db.stories.toArray();
     let chunks = 0;
     clients[0].activity.subscribe((event) => {
-      if (event.kind === SyncFrameKind.SyncResponse) {
+      if (event.kind === BookmarkSyncMessageKind.Response) {
         chunks++;
       }
     });

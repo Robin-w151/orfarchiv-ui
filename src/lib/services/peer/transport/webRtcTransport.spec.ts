@@ -1,16 +1,15 @@
-import { SYNC_DATACHANNEL_LABEL } from '#lib/configs/client.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { FakeNetwork, type FakeDataChannel } from '#lib/services/sync/testing/fakePeerConnection.ts';
-import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import { FakeNetwork, type FakeDataChannel } from '#lib/services/peer/testing/fakePeerConnection.ts';
+import type { PeerTransport, PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 import {
   WebRtcEventType,
   createWebRtcTransport,
   decodeSignal,
   getIceServers,
-  type SyncSignal,
+  type PeerSignal,
   type WebRtcEvent,
   type WebRtcTransport,
-} from '#lib/services/sync/transport/webRtcTransport.ts';
+} from '#lib/services/peer/transport/webRtcTransport.ts';
 
 const A = 'AAAAAAAAAAAAAAAAAAAAAA';
 const B = 'BBBBBBBBBBBBBBBBBBBBBB';
@@ -18,7 +17,7 @@ const B = 'BBBBBBBBBBBBBBBBBBBBBB';
 interface Side {
   transport: WebRtcTransport;
   events: Array<WebRtcEvent>;
-  signals: Array<SyncSignal>;
+  signals: Array<PeerSignal>;
 }
 
 function setup({
@@ -33,6 +32,7 @@ function setup({
     side.transport = createWebRtcTransport({
       iceServers: [{ urls: 'stun:stun.test:3478' }],
       createPeerConnection: network.factory(id),
+      dataChannelLabel: 'test',
       bufferHighBytes,
       sendSignal: async (to, signal) => {
         expect(to).toBe(other);
@@ -56,8 +56,8 @@ function setup({
   return { network, a, b };
 }
 
-function collectFrames(transport: SyncTransport) {
-  const frames: Array<SyncTransportFrame> = [];
+function collectFrames(transport: PeerTransport) {
+  const frames: Array<PeerTransportFrame> = [];
   transport.onFrame.subscribe((frame) => frames.push(frame));
   return frames;
 }
@@ -81,7 +81,7 @@ describe('webRtcTransport', () => {
     });
     expect(network.connections).toHaveLength(2);
     expect(network.connections[0].configuration).toEqual({ iceServers: [{ urls: 'stun:stun.test:3478' }] });
-    expect(channelOf(network, 0).label).toBe(SYNC_DATACHANNEL_LABEL);
+    expect(channelOf(network, 0).label).toBe('test');
     expect(channelOf(network, 0).options).toEqual({ ordered: true });
 
     expect(a.transport.send(B, 'from-a')).toBe(true);
@@ -174,6 +174,7 @@ describe('webRtcTransport', () => {
       createPeerConnection: () => {
         throw new Error('WebRTC disabled');
       },
+      dataChannelLabel: 'test',
       sendSignal: async () => true,
     });
 

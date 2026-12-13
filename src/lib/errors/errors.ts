@@ -81,22 +81,24 @@ export class EmbeddingError extends Data.TaggedError('EmbeddingError')<{
   cause?: unknown;
 }> {}
 
-// Sync
-export class InvalidSyncSecretError extends Data.TaggedError('InvalidSyncSecretError')<{
-  message: string;
-}> {}
-export const SyncDecryptErrorReason = {
+// Peer
+export const PeerDecryptErrorReason = {
   InvalidEncoding: 'InvalidEncoding',
   TooShort: 'TooShort',
   AuthenticationFailed: 'AuthenticationFailed',
 } as const;
-export type SyncDecryptErrorReason = (typeof SyncDecryptErrorReason)[keyof typeof SyncDecryptErrorReason];
-export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
-  reason: SyncDecryptErrorReason;
+export type PeerDecryptErrorReason = (typeof PeerDecryptErrorReason)[keyof typeof PeerDecryptErrorReason];
+export class PeerDecryptError extends Data.TaggedError('PeerDecryptError')<{
+  reason: PeerDecryptErrorReason;
   cause?: unknown;
 }> {}
-export class SyncFrameDecodeError extends Data.TaggedError('SyncFrameDecodeError')<{
+export class PeerFrameDecodeError extends Data.TaggedError('PeerFrameDecodeError')<{
   cause?: unknown;
+}> {}
+
+// Sync
+export class InvalidSyncSecretError extends Data.TaggedError('InvalidSyncSecretError')<{
+  message: string;
 }> {}
 export const BookmarkPullErrorReason = {
   Timeout: 'Timeout',

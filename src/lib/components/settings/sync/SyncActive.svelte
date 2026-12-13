@@ -4,7 +4,8 @@
   import Input from '#lib/components/shared/controls/Input.svelte';
   import Label from '#lib/components/shared/controls/Label.svelte';
   import { SYNC_DEVICE_NAME_MAX_LENGTH } from '#lib/configs/client.ts';
-  import type { SyncPeer, SyncStatus } from '#lib/models/sync.ts';
+  import type { SyncPeer } from '#lib/models/sync.ts';
+  import type { PeerConnectionStatus } from '#lib/models/peer.ts';
   import { tick } from 'svelte';
   import SyncDevices from './SyncDevices.svelte';
   import SyncPairing from './SyncPairing.svelte';
@@ -13,7 +14,7 @@
   interface Props {
     secret: string;
     deviceName: string;
-    status: SyncStatus;
+    status: PeerConnectionStatus;
     peers: ReadonlyArray<SyncPeer>;
     link?: string;
     pullingPeerId?: string;

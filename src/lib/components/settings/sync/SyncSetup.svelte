@@ -3,7 +3,7 @@
   import Button from '#lib/components/shared/controls/Button.svelte';
   import Input from '#lib/components/shared/controls/Input.svelte';
   import Label from '#lib/components/shared/controls/Label.svelte';
-  import { isValidSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
+  import { isValidSecret } from '#lib/services/sync/syncSecret.ts';
   import { Camera } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
   import { syncButtonGridClass, syncButtonClass } from './syncStyles.ts';

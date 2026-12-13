@@ -1,9 +1,9 @@
-import { SYNC_DATACHANNEL_BUFFER_HIGH_BYTES, SYNC_DATACHANNEL_LABEL } from '#lib/configs/client.ts';
+import { PEER_DATACHANNEL_BUFFER_HIGH_BYTES } from '#lib/configs/client.ts';
 import { Option, Schema } from 'effect';
 import { Subject, type Observable } from 'rxjs';
-import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import type { PeerTransport, PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 
-export const SyncSignal = Schema.Struct({
+export const PeerSignal = Schema.Struct({
   description: Schema.optional(
     Schema.Struct({
       type: Schema.Literals(['offer', 'answer']),
@@ -19,19 +19,19 @@ export const SyncSignal = Schema.Struct({
     }),
   ),
 });
-export type SyncSignal = typeof SyncSignal.Type;
+export type PeerSignal = typeof PeerSignal.Type;
 
-const decodeSignalOption = Schema.decodeUnknownOption(SyncSignal);
+const decodeSignalOption = Schema.decodeUnknownOption(PeerSignal);
 
 export function decodeSignal(body: unknown) {
   return Option.getOrUndefined(decodeSignalOption(body));
 }
 
 export const WebRtcEventType = {
-  Open: 'open',
-  Closed: 'closed',
-  Interrupted: 'interrupted',
-  Resumed: 'resumed',
+  Open: 'Open',
+  Closed: 'Closed',
+  Interrupted: 'Interrupted',
+  Resumed: 'Resumed',
 } as const;
 export type WebRtcEventType = (typeof WebRtcEventType)[keyof typeof WebRtcEventType];
 
@@ -43,21 +43,22 @@ export interface WebRtcEvent {
 export interface WebRtcTransportOptions {
   readonly iceServers: ReadonlyArray<RTCIceServer>;
   readonly createPeerConnection: (configuration: RTCConfiguration) => RTCPeerConnection;
-  readonly sendSignal: (to: string, signal: SyncSignal) => Promise<boolean>;
+  readonly sendSignal: (to: string, signal: PeerSignal) => Promise<boolean>;
+  readonly dataChannelLabel: string;
   readonly bufferHighBytes?: number;
 }
 
-export interface WebRtcTransport extends SyncTransport {
+export interface WebRtcTransport extends PeerTransport {
   readonly events: Observable<WebRtcEvent>;
   connect: (remotePeerId: string, initiator: boolean) => boolean;
-  handleSignal: (from: string, signal: SyncSignal) => void;
+  handleSignal: (from: string, signal: PeerSignal) => void;
   disconnect: (remotePeerId: string) => void;
   close: () => void;
 }
 
 interface Link {
   send: (payload: string) => boolean;
-  handleSignal: (signal: SyncSignal) => void;
+  handleSignal: (signal: PeerSignal) => void;
   close: () => void;
 }
 
@@ -69,9 +70,10 @@ export function createWebRtcTransport({
   iceServers,
   createPeerConnection,
   sendSignal,
-  bufferHighBytes = SYNC_DATACHANNEL_BUFFER_HIGH_BYTES,
+  dataChannelLabel,
+  bufferHighBytes = PEER_DATACHANNEL_BUFFER_HIGH_BYTES,
 }: WebRtcTransportOptions): WebRtcTransport {
-  const onFrame = new Subject<SyncTransportFrame>();
+  const onFrame = new Subject<PeerTransportFrame>();
   const events = new Subject<WebRtcEvent>();
   const links = new Map<string, Link>();
   let closed = false;
@@ -104,7 +106,7 @@ export function createWebRtcTransport({
 
     connection.addEventListener('icecandidate', (event) => {
       if (event.candidate) {
-        signal({ candidate: event.candidate.toJSON() as SyncSignal['candidate'] });
+        signal({ candidate: event.candidate.toJSON() as PeerSignal['candidate'] });
       }
     });
     connection.addEventListener('connectionstatechange', () => {
@@ -123,14 +125,14 @@ export function createWebRtcTransport({
     });
 
     if (initiator) {
-      attachChannel(connection.createDataChannel(SYNC_DATACHANNEL_LABEL, { ordered: true }));
+      attachChannel(connection.createDataChannel(dataChannelLabel, { ordered: true }));
       run(async () => {
         await connection.setLocalDescription();
         sendDescription();
       });
     } else {
       connection.addEventListener('datachannel', (event) => {
-        if (channel || event.channel.label !== SYNC_DATACHANNEL_LABEL) {
+        if (channel || event.channel.label !== dataChannelLabel) {
           event.channel.close();
           return;
         }
@@ -159,7 +161,7 @@ export function createWebRtcTransport({
       pump();
     }
 
-    function handleSignal({ description, candidate }: SyncSignal) {
+    function handleSignal({ description, candidate }: PeerSignal) {
       run(async () => {
         if (description?.type === (initiator ? 'answer' : 'offer') && !connection.remoteDescription) {
           await connection.setRemoteDescription(description);
@@ -193,7 +195,7 @@ export function createWebRtcTransport({
       signal({ description: { type: description.type, sdp: description.sdp } });
     }
 
-    function signal(value: SyncSignal) {
+    function signal(value: PeerSignal) {
       outgoing = outgoing.then(async () => {
         if (!done) {
           await sendSignal(remote, value).catch(() => false);
@@ -255,7 +257,7 @@ export function createWebRtcTransport({
     return links.get(to)?.send(payload) ?? false;
   }
 
-  function handleSignal(from: string, signal: SyncSignal) {
+  function handleSignal(from: string, signal: PeerSignal) {
     links.get(from)?.handleSignal(signal);
   }
 

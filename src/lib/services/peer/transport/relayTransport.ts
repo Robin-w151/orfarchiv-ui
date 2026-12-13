@@ -1,4 +1,4 @@
-import { SYNC_RELAY_SEND_RATE_PER_SECOND } from '#lib/configs/client.ts';
+import { PEER_RELAY_SEND_RATE_PER_SECOND } from '#lib/configs/client.ts';
 import { decodeRelayServerMessage, encodeRelayClientMessage } from '#common/relay/relay.ts';
 import {
   RELAY_MAX_MESSAGE_BYTES,
@@ -9,7 +9,7 @@ import {
 } from '#common/relay/relay.constants.ts';
 import { Result } from 'effect';
 import { ReplaySubject, Subject, type Observable } from 'rxjs';
-import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import type { PeerTransport, PeerTransportFrame } from '#lib/services/peer/transport/peerTransport.ts';
 
 export interface RelayTransportOptions {
   readonly url: string;
@@ -24,7 +24,7 @@ export interface RelayTransportClose {
   readonly error?: RelayErrorCode;
 }
 
-export interface RelayTransport extends SyncTransport {
+export interface RelayTransport extends PeerTransport {
   readonly onPeers: Observable<ReadonlyArray<string>>;
   readonly onClose: Observable<RelayTransportClose>;
   close: () => void;
@@ -39,9 +39,9 @@ export function createRelayTransport({
   roomId,
   peerId,
   createWebSocket,
-  sendRatePerSecond = SYNC_RELAY_SEND_RATE_PER_SECOND,
+  sendRatePerSecond = PEER_RELAY_SEND_RATE_PER_SECOND,
 }: RelayTransportOptions): RelayTransport {
-  const onFrame = new Subject<SyncTransportFrame>();
+  const onFrame = new Subject<PeerTransportFrame>();
   const onPeers = new Subject<ReadonlyArray<string>>();
   const onClose = new ReplaySubject<RelayTransportClose>(1);
   const queue: Array<string> = [];

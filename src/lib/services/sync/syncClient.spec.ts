@@ -1,13 +1,15 @@
 import { RelayCloseCode } from '#common/relay/relay.constants.ts';
 import { decodeRelayClientMessage, encodeRelayServerMessage, type RelayServerMessage } from '#common/relay/relay.ts';
-import type { SyncPeer, SyncSettings, SyncStatus } from '#lib/models/sync.ts';
+import type { SyncPeer, SyncSettings } from '#lib/models/sync.ts';
+import type { PeerConnectionStatus } from '#lib/models/peer.ts';
 import { Result } from 'effect';
 import { get, writable } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeNetwork } from '#lib/services/sync/testing/fakePeerConnection.ts';
-import { FakeSocket } from '#lib/services/sync/testing/fakeSocket.ts';
-import { createSyncClient, getReconnectDelay, type SyncClientEnvironment } from '#lib/services/sync/syncClient.ts';
-import type { SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
+import { FakeNetwork } from '#lib/services/peer/testing/fakePeerConnection.ts';
+import { FakeSocket } from '#lib/services/peer/testing/fakeSocket.ts';
+import { getReconnectDelay } from '#lib/services/peer/peerClient.ts';
+import { createSyncClient, sortPeers, type SyncClientEnvironment } from '#lib/services/sync/syncClient.ts';
+import type { PeerMessage } from '#lib/services/peer/protocol/peerFrames.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
@@ -137,7 +139,7 @@ function createDevice(relay: FakeRelay, settings: SyncSettings, options: Partial
     peers: () => get(client.peers).map((peer: SyncPeer) => peer.deviceName),
     transports: () => get(client.peers).map((peer: SyncPeer) => peer.transport),
     peerIds: () => get(client.peers).map((peer: SyncPeer) => peer.peerId),
-    status: () => get(client.status) as SyncStatus,
+    status: () => get(client.status) as PeerConnectionStatus,
   };
 }
 
@@ -389,7 +391,7 @@ describe('syncClient', () => {
 
 describe('syncClient over WebRTC', () => {
   function collect(client: ReturnType<typeof createDevice>['client']) {
-    const messages: Array<SyncMessage> = [];
+    const messages: Array<PeerMessage> = [];
     client.messages.subscribe((message) => messages.push(message));
     return messages;
   }
@@ -404,8 +406,8 @@ describe('syncClient over WebRTC', () => {
     const releases = [a.client.acquire(), b.client.acquire()];
 
     await vi.waitFor(() => {
-      expect(a.transports()).toEqual(['direct']);
-      expect(b.transports()).toEqual(['direct']);
+      expect(a.transports()).toEqual(['Direct']);
+      expect(b.transports()).toEqual(['Direct']);
     });
     expect(network.connections).toHaveLength(2);
     const relayed = relay.forwarded.length;
@@ -435,7 +437,7 @@ describe('syncClient over WebRTC', () => {
     const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { createPeerConnection: network.factory('a') });
     const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
     const releases = [a.client.acquire(), b.client.acquire()];
-    await vi.waitFor(() => expect(b.transports()).toEqual(['direct']));
+    await vi.waitFor(() => expect(b.transports()).toEqual(['Direct']));
 
     a.setCondition('visible', false);
 
@@ -457,8 +459,8 @@ describe('syncClient over WebRTC', () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(network.connections.every((connection) => connection.closed)).toBe(true);
-    expect(a.transports()).toEqual(['relay']);
-    expect(b.transports()).toEqual(['relay']);
+    expect(a.transports()).toEqual(['Relay']);
+    expect(b.transports()).toEqual(['Relay']);
 
     await a.client.send(b.sockets[0].peerId!, 'ping', 'over relay');
     await vi.waitFor(() => expect(received).toEqual([expect.objectContaining({ kind: 'ping', body: 'over relay' })]));
@@ -472,13 +474,13 @@ describe('syncClient over WebRTC', () => {
     const b = createDevice(relay, { secret: SECRET, deviceName: 'B' }, { createPeerConnection: network.factory('b') });
     const received = collect(a.client);
     const releases = [a.client.acquire(), b.client.acquire()];
-    await vi.waitFor(() => expect(a.transports()).toEqual(['direct']));
+    await vi.waitFor(() => expect(a.transports()).toEqual(['Direct']));
 
     network.connections[0].channels[0].close();
 
     await vi.waitFor(() => {
-      expect(a.transports()).toEqual(['relay']);
-      expect(b.transports()).toEqual(['relay']);
+      expect(a.transports()).toEqual(['Relay']);
+      expect(b.transports()).toEqual(['Relay']);
     });
     await b.client.send(a.sockets[0].peerId!, 'ping', 'after fallback');
     await vi.waitFor(() => expect(received).toHaveLength(1));
@@ -496,9 +498,20 @@ describe('syncClient over WebRTC', () => {
 
     await vi.advanceTimersByTimeAsync(5_000);
 
-    expect(a.transports()).toEqual(['relay']);
-    expect(b.transports()).toEqual(['relay']);
+    expect(a.transports()).toEqual(['Relay']);
+    expect(b.transports()).toEqual(['Relay']);
     expect(network.connections.length).toBeLessThanOrEqual(1);
     releases.forEach((release) => release());
+  });
+});
+
+describe('sortPeers', () => {
+  it('sorts peers by device name', () => {
+    const peer = (deviceName: string, peerId: string) =>
+      ({ peerId, deviceName, transport: 'Relay', connectedSince: 0 }) as const;
+
+    const sorted = sortPeers([peer('Zebra', '1'), peer('Äpfel', '2'), peer('Apfel', '3'), peer('Apfel', '0')]);
+
+    expect(sorted.map((p) => p.peerId)).toEqual(['0', '3', '2', '1']);
   });
 });

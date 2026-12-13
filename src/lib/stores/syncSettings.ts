@@ -1,7 +1,7 @@
 import { browser } from '$app/env';
 import { SYNC_DEVICE_NAME_FALLBACK, SYNC_DEVICE_NAME_MAX_LENGTH, SYNC_STORE_NAME } from '#lib/configs/client.ts';
 import { SyncDeviceName, SyncSecret, type SyncSettings } from '#lib/models/sync.ts';
-import { normalizeSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { normalizeSecret } from '#lib/services/sync/syncSecret.ts';
 import { uuid } from '#lib/utils/uuid.ts';
 import { Effect, Option, Result, Schema } from 'effect';
 import { persisted } from 'svelte-persisted-store';

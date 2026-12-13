@@ -1,7 +1,7 @@
 import { RELAY_MAX_MESSAGE_BYTES } from '#common/relay/relay.constants.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeSocket } from '#lib/services/sync/testing/fakeSocket.ts';
-import { createRelayTransport, type RelayTransportClose } from '#lib/services/sync/transport/relayTransport.ts';
+import { FakeSocket } from '#lib/services/peer/testing/fakeSocket.ts';
+import { createRelayTransport, type RelayTransportClose } from '#lib/services/peer/transport/relayTransport.ts';
 
 const ROOM = 'a'.repeat(64);
 const PEER = 'AAAAAAAAAAAAAAAAAAAAAA';

@@ -11,8 +11,14 @@ import { Effect, Option, Schema } from 'effect';
 import { filter, type Subscription } from 'rxjs';
 import { get } from 'svelte/store';
 import type { SyncClient } from '#lib/services/sync/syncClient.ts';
-import { randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
-import { SyncFrameKind, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
+import { randomId } from '#lib/services/peer/protocol/peerCrypto.ts';
+import type { PeerMessage } from '#lib/services/peer/protocol/peerFrames.ts';
+
+export const BookmarkSyncMessageKind = {
+  Request: 'SyncRequest',
+  Response: 'SyncResponse',
+} as const;
+export type BookmarkSyncMessageKind = (typeof BookmarkSyncMessageKind)[keyof typeof BookmarkSyncMessageKind];
 
 export interface BookmarkPullResult extends BookmarkMergeResult {
   readonly skippedInvalid: number;
@@ -64,9 +70,9 @@ export function createBookmarkSync({
   let pending: PendingPull | undefined;
 
   const subscription = client.messages.subscribe((message) => {
-    if (message.kind === SyncFrameKind.SyncRequest) {
+    if (message.kind === BookmarkSyncMessageKind.Request) {
       void respond(message);
-    } else if (message.kind === SyncFrameKind.SyncResponse) {
+    } else if (message.kind === BookmarkSyncMessageKind.Response) {
       handleResponse(message);
     }
   });
@@ -79,7 +85,7 @@ export function createBookmarkSync({
     return peers.some((peer) => peer.peerId === peerId);
   }
 
-  async function respond({ from, body }: SyncMessage) {
+  async function respond({ from, body }: PeerMessage) {
     if (!isSyncRequestBody(body) || responding.has(from)) {
       return;
     }
@@ -87,7 +93,7 @@ export function createBookmarkSync({
     try {
       notifyPull(from);
       const stories = await readStories();
-      await client.send(from, SyncFrameKind.SyncResponse, { requestId: body.requestId, stories });
+      await client.send(from, BookmarkSyncMessageKind.Response, { requestId: body.requestId, stories });
     } catch {
       return;
     } finally {
@@ -105,7 +111,7 @@ export function createBookmarkSync({
     notify(deviceNameOf(peerId) ?? SYNC_DEVICE_NAME_FALLBACK);
   }
 
-  function handleResponse({ from, body }: SyncMessage) {
+  function handleResponse({ from, body }: PeerMessage) {
     if (pending?.peerId !== from || !isSyncResponseBody(body) || body.requestId !== pending.requestId) {
       return;
     }
@@ -159,7 +165,7 @@ export function createBookmarkSync({
 
       current.subscriptions.push(
         client.activity
-          .pipe(filter((event) => event.from === peerId && event.kind === SyncFrameKind.SyncResponse))
+          .pipe(filter((event) => event.from === peerId && event.kind === BookmarkSyncMessageKind.Response))
           .subscribe(() => {
             if (pending === current) {
               restartTimer();
@@ -172,7 +178,7 @@ export function createBookmarkSync({
         }),
       );
 
-      client.send(peerId, SyncFrameKind.SyncRequest, { requestId: current.requestId }).then(
+      client.send(peerId, BookmarkSyncMessageKind.Request, { requestId: current.requestId }).then(
         (sent) => {
           if (!sent) {
             failPull(current, BookmarkPullErrorReason.TransferFailed);
