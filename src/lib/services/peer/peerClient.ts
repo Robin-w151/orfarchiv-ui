@@ -8,7 +8,8 @@ import {
   type PeerKeys,
 } from '#lib/models/peer.ts';
 import { RelayCloseCode, RelayErrorCode } from '#common/relay/relay.constants.ts';
-import { Duration, Effect, Fiber, Random, Schedule, type Scope } from 'effect';
+import { logger } from '#lib/utils/logger.ts';
+import { Cause, Duration, Effect, Fiber, Random, Schedule, type Scope } from 'effect';
 import { Subject, combineLatest, firstValueFrom, take, type Subscription } from 'rxjs';
 import { writable, type Readable } from 'svelte/store';
 import {
@@ -170,7 +171,7 @@ export function createPeerClient<TMetadata>(environment: PeerClientEnvironment<T
     disconnect();
     activeSecret = secret;
     fiber = Effect.runFork(
-      maintainConnection(relayUrl, secret).pipe(
+      maintainConnection(relayUrl, secret, current.metadata).pipe(
         Effect.provideService(Random.Random, {
           nextDoubleUnsafe: random,
           nextIntUnsafe: () => Math.floor(random() * Number.MAX_SAFE_INTEGER),
@@ -179,33 +180,40 @@ export function createPeerClient<TMetadata>(environment: PeerClientEnvironment<T
     );
   }
 
-  function maintainConnection(url: string, secret: string) {
+  function maintainConnection(url: string, secret: string, initialMetadata: TMetadata) {
     return Effect.gen(function* () {
       status.set({ type: PeerConnectionStatusType.Connecting });
       const keys = yield* getKeys(secret);
-      yield* runConnection(url, keys).pipe(
+      yield* runConnection(url, keys, initialMetadata).pipe(
         Effect.retry({ schedule: retrySchedule, while: (closed) => closed.code === undefined }),
         Effect.repeat(reconnectSchedule),
       );
     }).pipe(
-      Effect.catchTag('PeerConnectionClosedError', (closed) =>
+      Effect.catchTag('PeerConnectionClosedError', ({ code }) =>
         Effect.sync(() => {
-          error = closed.code;
-          status.set(
-            closed.code
-              ? { type: PeerConnectionStatusType.Error, code: closed.code }
-              : { type: PeerConnectionStatusType.Disabled },
-          );
+          if (code) {
+            error = code;
+            status.set({ type: PeerConnectionStatusType.Error, code });
+          }
+        }),
+      ),
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          if (Cause.hasInterruptsOnly(cause)) {
+            return;
+          }
+          logger.warn('Peer connection failed', Cause.pretty(cause));
+          status.set({ type: PeerConnectionStatusType.Disabled });
         }),
       ),
     );
   }
 
-  function runConnection(url: string, keys: PeerKeys) {
+  function runConnection(url: string, keys: PeerKeys, initialMetadata: TMetadata) {
     return Effect.scoped(
       Effect.gen(function* () {
         status.set({ type: PeerConnectionStatusType.Connecting });
-        const current = yield* openConnection(url, keys);
+        const current = yield* openConnection(url, keys, config?.metadata ?? initialMetadata);
         const closedBeforeJoin = yield* Effect.promise(() => current.joined);
         if (closedBeforeJoin) {
           return yield* Effect.fail(new PeerConnectionClosedError({ code: terminalError(closedBeforeJoin) }));
@@ -222,14 +230,18 @@ export function createPeerClient<TMetadata>(environment: PeerClientEnvironment<T
     );
   }
 
-  function openConnection(url: string, keys: PeerKeys): Effect.Effect<Connection<TMetadata>, never, Scope.Scope> {
+  function openConnection(
+    url: string,
+    keys: PeerKeys,
+    metadata: TMetadata,
+  ): Effect.Effect<Connection<TMetadata>, never, Scope.Scope> {
     return Effect.acquireRelease(
-      Effect.sync(() => createConnection(url, keys)),
+      Effect.sync(() => createConnection(url, keys, metadata)),
       (current) => Effect.promise(() => closeConnection(current)),
     );
   }
 
-  function createConnection(url: string, keys: PeerKeys) {
+  function createConnection(url: string, keys: PeerKeys, metadata: TMetadata) {
     const peerId = randomId();
     const relayTransport = createRelayTransport({ url, roomId: keys.roomId, peerId, createWebSocket });
     const directTransport = createPeerConnection
@@ -246,7 +258,7 @@ export function createPeerClient<TMetadata>(environment: PeerClientEnvironment<T
       relayPeers: relayTransport.onPeers,
       keys,
       peerId,
-      metadata: config?.metadata as TMetadata,
+      metadata,
       decodeMetadata,
     });
     const subscriptions: Array<Subscription> = [];

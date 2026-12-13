@@ -126,6 +126,7 @@ test.describe('Sync', () => {
 
     await page.reload();
     await waitForTestReady(page);
+    // Nothing observable happens when no socket opens, so give the page time to open one by mistake.
     await page.waitForTimeout(1_000);
     expect(openSockets()).toBe(0);
     const socketCount = sockets.length;

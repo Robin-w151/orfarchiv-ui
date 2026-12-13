@@ -34,16 +34,14 @@ beforeAll(async () => {
 function createHub() {
   const members = new Map<
     string,
-    { frames: Subject<PeerTransportFrame>; peers: BehaviorSubject<ReadonlyArray<string>>; announced: boolean }
+    { frames: Subject<PeerTransportFrame>; peers: BehaviorSubject<ReadonlyArray<string>> }
   >();
   const sent: Array<Sent> = [];
   let intercept: (sent: Sent) => Sent | undefined = (value) => value;
 
   function broadcast() {
     for (const [id, member] of members) {
-      member.peers.next(
-        [...members.entries()].filter(([other, { announced }]) => other !== id && announced).map(([other]) => other),
-      );
+      member.peers.next([...members.keys()].filter((other) => other !== id));
     }
   }
 
@@ -54,15 +52,10 @@ function createHub() {
     }
   }
 
-  function connect(
-    id: string,
-    sessionKeys: PeerKeys,
-    deviceName: string,
-    { now, announced = true }: { now?: () => number; announced?: boolean } = {},
-  ) {
+  function connect(id: string, sessionKeys: PeerKeys, deviceName: string, { now }: { now?: () => number } = {}) {
     const frames = new Subject<PeerTransportFrame>();
     const peers = new BehaviorSubject<ReadonlyArray<string>>([]);
-    members.set(id, { frames, peers, announced });
+    members.set(id, { frames, peers });
     const session = createPeerSession<TestMetadata>({
       transport: {
         send: (to, payload) => {
@@ -196,15 +189,20 @@ describe('peerSession presence', () => {
     await vi.waitFor(() => expect(a.peers).toEqual([]));
   });
 
-  it('answers a hello from a peer that the relay has not announced yet', async () => {
+  it('ignores a late hello from a peer that already left the relay', async () => {
     const hub = createHub();
-    const a = watch(hub.connect(randomId(), keys, 'A'));
-    const b = watch(hub.connect(randomId(), keys, 'B', { announced: false }));
+    const idA = randomId();
+    const idB = randomId();
+    const a = watch(hub.connect(idA, keys, 'A'));
+    hub.connect(idB, keys, 'B');
+    const c = hub.connect(randomId(), keys, 'C');
+    await vi.waitFor(() => expect(names(a.peers)).toEqual(['B', 'C']));
 
-    await vi.waitFor(() => {
-      expect(names(a.peers)).toEqual(['B']);
-      expect(names(b.peers)).toEqual(['A']);
-    });
+    hub.disconnect(idB);
+    hub.inject({ from: idB, to: idA, payload: await encodeHello(idB, idA) });
+    await settle(c, idA, a);
+
+    expect(names(a.peers)).toEqual(['C']);
   });
 
   it('updates the device name of a peer when it sends a new hello', async () => {

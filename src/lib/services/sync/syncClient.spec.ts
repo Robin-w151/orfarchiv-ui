@@ -2,6 +2,7 @@ import { RelayCloseCode } from '#common/relay/relay.constants.ts';
 import { decodeRelayClientMessage, encodeRelayServerMessage, type RelayServerMessage } from '#common/relay/relay.ts';
 import type { SyncPeer, SyncSettings } from '#lib/models/sync.ts';
 import type { PeerConnectionStatus } from '#lib/models/peer.ts';
+import { logger } from '#lib/utils/logger.ts';
 import { Result } from 'effect';
 import { get, writable } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -183,6 +184,23 @@ describe('syncClient', () => {
     expect(relay.sockets).toHaveLength(0);
     expect(device.status()).toEqual({ type: 'Disabled' });
     release();
+  });
+
+  it('shows sync as disabled when the keys cannot be derived', async () => {
+    const importKey = vi.spyOn(crypto.subtle, 'importKey').mockRejectedValueOnce(new Error('No SubtleCrypto'));
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
+    const relay = new FakeRelay();
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' });
+    const release = a.client.acquire();
+
+    await vi.waitFor(() => expect(importKey).toHaveBeenCalled());
+    await vi.waitFor(() => expect(a.status()).toEqual({ type: 'Disabled' }));
+    expect(relay.sockets).toHaveLength(0);
+    expect(warn).toHaveBeenCalled();
+
+    release();
+    importKey.mockRestore();
+    warn.mockRestore();
   });
 
   it('stays disabled without a secret and connects once one is set', async () => {

@@ -261,26 +261,22 @@ export class SettingsPage {
 
   async seedBookmarks(stories: Array<BookmarkSeed>): Promise<void> {
     await this.waitForBookmarksDb();
-    await this.page.evaluate(
-      (stories) =>
-        new Promise<void>((resolve, reject) => {
-          const request = indexedDB.open('bookmarks');
-          request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
-          request.onsuccess = () => {
-            const db = request.result;
-            const transaction = db.transaction('stories', 'readwrite');
-            for (const story of stories) {
-              transaction.objectStore('stories').put(story);
-            }
-            transaction.oncomplete = () => {
-              db.close();
-              resolve();
-            };
-            transaction.onerror = () => reject(new Error('Failed to write bookmarks', { cause: transaction.error }));
-          };
-        }),
-      stories,
-    );
+    await this.page.evaluate(async (stories) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('bookmarks');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
+      });
+      const transaction = db.transaction('stories', 'readwrite');
+      for (const story of stories) {
+        transaction.objectStore('stories').put(story);
+      }
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(new Error('Failed to write bookmarks', { cause: transaction.error }));
+      });
+      db.close();
+    }, stories);
   }
 
   async waitForBookmarksDb(): Promise<void> {
@@ -290,22 +286,20 @@ export class SettingsPage {
   }
 
   getBookmarkIds(): Promise<Array<string>> {
-    return this.page.evaluate(
-      () =>
-        new Promise<Array<string>>((resolve, reject) => {
-          const request = indexedDB.open('bookmarks');
-          request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
-          request.onsuccess = () => {
-            const db = request.result;
-            const keys = db.transaction('stories').objectStore('stories').getAllKeys();
-            keys.onerror = () => reject(new Error('Failed to read bookmark ids', { cause: keys.error }));
-            keys.onsuccess = () => {
-              db.close();
-              resolve((keys.result as Array<string>).toSorted((a, b) => a.localeCompare(b)));
-            };
-          };
-        }),
-    );
+    return this.page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('bookmarks');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
+      });
+      const keys = await new Promise<Array<IDBValidKey>>((resolve, reject) => {
+        const request = db.transaction('stories').objectStore('stories').getAllKeys();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(new Error('Failed to read bookmark ids', { cause: request.error }));
+      });
+      db.close();
+      return (keys as Array<string>).toSorted((a, b) => a.localeCompare(b));
+    });
   }
 
   async reloadSite(): Promise<void> {

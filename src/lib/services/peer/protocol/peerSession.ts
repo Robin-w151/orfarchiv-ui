@@ -119,6 +119,9 @@ export function createPeerSession<TMetadata>({
   }
 
   function handleHello(from: string, body: unknown) {
+    if (!knownRelayPeers.has(from)) {
+      return;
+    }
     const remoteMetadata = isHelloBody(body) ? decodeMetadata(body.metadata) : undefined;
     if (remoteMetadata === undefined) {
       return;
