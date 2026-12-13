@@ -4,56 +4,14 @@ import type { SyncPeer, SyncSettings, SyncStatus } from '#lib/models/sync.ts';
 import { Result } from 'effect';
 import { get, writable } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeNetwork } from './fakePeerConnection';
-import { createSyncClient, getReconnectDelay, type SyncClientEnvironment } from './syncClient';
-import type { SyncMessage } from './syncFrames';
+import { FakeNetwork } from '#lib/services/sync/testing/fakePeerConnection.ts';
+import { FakeSocket } from '#lib/services/sync/testing/fakeSocket.ts';
+import { createSyncClient, getReconnectDelay, type SyncClientEnvironment } from '#lib/services/sync/syncClient.ts';
+import type { SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
 const RELAY_URL = 'ws://relay.test/ws';
-
-class FakeSocket extends EventTarget {
-  readyState = 0;
-  peerId?: string;
-  room?: string;
-
-  constructor(
-    private readonly relay: FakeRelay,
-    readonly url: string,
-  ) {
-    super();
-  }
-
-  send(data: string) {
-    if (this.readyState !== 1) {
-      throw new Error('Socket is not open');
-    }
-    this.relay.receive(this, data);
-  }
-
-  close(code = 1000) {
-    if (this.readyState >= 2) {
-      return;
-    }
-    this.readyState = 2;
-    this.relay.disconnect(this, code);
-  }
-
-  serverSend(message: RelayServerMessage) {
-    queueMicrotask(() => {
-      if (this.readyState === 1) {
-        this.dispatchEvent(Object.assign(new Event('message'), { data: encodeRelayServerMessage(message) }));
-      }
-    });
-  }
-
-  serverClose(code: number) {
-    queueMicrotask(() => {
-      this.readyState = 3;
-      this.dispatchEvent(Object.assign(new Event('close'), { code }));
-    });
-  }
-}
 
 class FakeRelay {
   readonly sockets: Array<FakeSocket> = [];
@@ -63,16 +21,18 @@ class FakeRelay {
   running = true;
 
   createWebSocket = (url: string) => {
-    const socket = new FakeSocket(this, url);
+    const socket = new FakeSocket({
+      url,
+      onSend: (socket, data) => this.receive(socket, data),
+      onClose: (socket, code) => this.disconnect(socket, code),
+    });
     this.sockets.push(socket);
     queueMicrotask(() => {
-      if (!this.running) {
-        socket.readyState = 3;
-        socket.dispatchEvent(Object.assign(new Event('close'), { code: 1006 }));
-        return;
+      if (this.running) {
+        socket.open();
+      } else {
+        socket.serverClose(1006);
       }
-      socket.readyState = 1;
-      socket.dispatchEvent(new Event('open'));
     });
     return socket as unknown as WebSocket;
   };
@@ -90,7 +50,7 @@ class FakeRelay {
     if (message.type === 'join') {
       const room = this.rooms.get(message.room) ?? new Map<string, FakeSocket>();
       if (room.size >= this.maxPeers) {
-        socket.serverSend({ type: 'error', code: 'RoomFull' });
+        this.serverSend(socket, { type: 'error', code: 'RoomFull' });
         this.disconnect(socket, RelayCloseCode.RoomFull);
         return;
       }
@@ -102,7 +62,9 @@ class FakeRelay {
     } else {
       this.forwarded.push({ from: socket.peerId!, to: message.to, payload: message.payload });
       const target = socket.room ? this.rooms.get(socket.room)?.get(message.to) : undefined;
-      target?.serverSend({ type: 'message', from: socket.peerId!, payload: message.payload });
+      if (target) {
+        this.serverSend(target, { type: 'message', from: socket.peerId!, payload: message.payload });
+      }
     }
   }
 
@@ -112,13 +74,17 @@ class FakeRelay {
       room.delete(socket.peerId);
       this.broadcast(socket.room!);
     }
-    socket.serverClose(code);
+    queueMicrotask(() => socket.serverClose(code));
+  }
+
+  serverSend(socket: FakeSocket, message: RelayServerMessage) {
+    queueMicrotask(() => socket.receive(encodeRelayServerMessage(message)));
   }
 
   broadcast(roomId: string) {
     const room = this.rooms.get(roomId);
     for (const [peerId, socket] of room ?? []) {
-      socket.serverSend({ type: 'peers', peers: [...room!.keys()].filter((id) => id !== peerId) });
+      this.serverSend(socket, { type: 'peers', peers: [...room!.keys()].filter((id) => id !== peerId) });
     }
   }
 
@@ -126,7 +92,7 @@ class FakeRelay {
     this.running = false;
     for (const socket of this.openSockets) {
       socket.readyState = 2;
-      socket.serverClose(1006);
+      queueMicrotask(() => socket.serverClose(1006));
     }
     this.rooms.clear();
   }
@@ -401,7 +367,7 @@ describe('syncClient', () => {
       'protocol version is unsupported',
       (relay: FakeRelay) =>
         (relay.receive = (socket) => {
-          socket.serverSend({ type: 'error', code: 'UnsupportedVersion' });
+          relay.serverSend(socket, { type: 'error', code: 'UnsupportedVersion' });
           relay.disconnect(socket, RelayCloseCode.UnsupportedVersion);
         }),
     ],

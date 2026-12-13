@@ -4,8 +4,8 @@
   import { NOTIFICATION_BOOKMARK_TIMEOUT } from '#lib/configs/client.ts';
   import { BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
   import type { SyncPeer } from '#lib/models/sync.ts';
-  import bookmarkSync from '#lib/services/sync/bookmarkSyncService.ts';
-  import type { BookmarkPullResult } from '#lib/services/sync/bookmarkSync.ts';
+  import bookmarkSync from '#lib/services/sync/bookmarks/bookmarkSyncService.ts';
+  import type { BookmarkPullResult } from '#lib/services/sync/bookmarks/bookmarkSync.ts';
   import syncClient from '#lib/services/sync/syncClient.ts';
   import { createSyncLink, parseSyncFragment, SyncFragmentType } from '#lib/services/sync/syncLink.ts';
   import notifications from '#lib/stores/notifications.ts';

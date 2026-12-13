@@ -1,39 +1,11 @@
 import { RELAY_MAX_MESSAGE_BYTES } from '#common/relay/relay.constants.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRelayTransport, type RelayTransportClose } from './relayTransport';
+import { FakeSocket } from '#lib/services/sync/testing/fakeSocket.ts';
+import { createRelayTransport, type RelayTransportClose } from '#lib/services/sync/transport/relayTransport.ts';
 
 const ROOM = 'a'.repeat(64);
 const PEER = 'AAAAAAAAAAAAAAAAAAAAAA';
 const OTHER = 'BBBBBBBBBBBBBBBBBBBBBB';
-
-class FakeSocket extends EventTarget {
-  readyState = 0;
-  readonly sent: Array<string> = [];
-  closeCode?: number;
-
-  send(data: string) {
-    this.sent.push(data);
-  }
-
-  close(code: number) {
-    this.closeCode = code;
-    this.readyState = 3;
-  }
-
-  open() {
-    this.readyState = 1;
-    this.dispatchEvent(new Event('open'));
-  }
-
-  receive(message: unknown) {
-    this.dispatchEvent(Object.assign(new Event('message'), { data: JSON.stringify(message) }));
-  }
-
-  serverClose(code: number) {
-    this.readyState = 3;
-    this.dispatchEvent(Object.assign(new Event('close'), { code }));
-  }
-}
 
 function setup(sendRatePerSecond?: number) {
   const socket = new FakeSocket();
@@ -70,9 +42,9 @@ describe('relayTransport', () => {
     transport.onFrame.subscribe((frame) => frames.push(frame));
     socket.open();
 
-    socket.receive({ type: 'peers', peers: [PEER, OTHER] });
-    socket.receive({ type: 'message', from: OTHER, payload: 'abc' });
-    socket.receive({ type: 'message', from: 'x', payload: 'abc' });
+    socket.receive(JSON.stringify({ type: 'peers', peers: [PEER, OTHER] }));
+    socket.receive(JSON.stringify({ type: 'message', from: OTHER, payload: 'abc' }));
+    socket.receive(JSON.stringify({ type: 'message', from: 'x', payload: 'abc' }));
     socket.dispatchEvent(Object.assign(new Event('message'), { data: '{' }));
 
     expect(peers).toEqual([[OTHER]]);
@@ -85,7 +57,7 @@ describe('relayTransport', () => {
     transport.onClose.subscribe((close) => closes.push(close));
     socket.open();
 
-    socket.receive({ type: 'error', code: 'RoomFull' });
+    socket.receive(JSON.stringify({ type: 'error', code: 'RoomFull' }));
     socket.serverClose(4001);
 
     expect(closes).toEqual([{ code: 4001, error: 'RoomFull' }]);

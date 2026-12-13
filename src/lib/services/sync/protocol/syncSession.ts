@@ -11,8 +11,8 @@ import {
   toFrames,
   type SyncFrameActivity,
   type SyncMessage,
-} from './syncFrames';
-import type { SyncTransport, SyncTransportFrame } from './syncTransport';
+} from '#lib/services/sync/protocol/syncFrames.ts';
+import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 
 export interface SyncSessionOptions {
   readonly transport: SyncTransport;

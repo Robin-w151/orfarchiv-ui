@@ -2,11 +2,16 @@ import type { SyncKeys, SyncTransportType } from '#lib/models/sync.ts';
 import { Effect } from 'effect';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys } from './syncCrypto';
-import { createSyncSession } from './syncSession';
-import { createSyncTransportRouter } from './syncTransportRouter';
-import type { SyncTransportFrame } from './syncTransport';
-import { WebRtcEventType, type SyncSignal, type WebRtcEvent, type WebRtcTransport } from './webRtcTransport';
+import { deriveSyncKeys } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { createSyncSession } from '#lib/services/sync/protocol/syncSession.ts';
+import { createSyncTransportRouter } from '#lib/services/sync/transport/syncTransportRouter.ts';
+import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
+import {
+  WebRtcEventType,
+  type SyncSignal,
+  type WebRtcEvent,
+  type WebRtcTransport,
+} from '#lib/services/sync/transport/webRtcTransport.ts';
 
 const LOW = 'AAAAAAAAAAAAAAAAAAAAAA';
 const HIGH = 'BBBBBBBBBBBBBBBBBBBBBB';

@@ -1,7 +1,7 @@
 import { InvalidSyncSecretError, SyncDecryptError } from '#lib/errors/errors.ts';
 import { Effect, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { decrypt, deriveSyncKeys, encrypt, normalizeSecret } from './syncCrypto';
+import { decrypt, deriveSyncKeys, encrypt, normalizeSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';

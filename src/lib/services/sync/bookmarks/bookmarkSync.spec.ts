@@ -14,11 +14,11 @@ import {
   planBookmarkMerge,
   type BookmarkMergeResult,
   type BookmarkSyncOptions,
-} from './bookmarkSync';
-import { deriveSyncKeys, randomId } from './syncCrypto';
-import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from './syncFrames';
-import { createSyncSession } from './syncSession';
-import type { SyncTransportFrame } from './syncTransport';
+} from '#lib/services/sync/bookmarks/bookmarkSync.ts';
+import { deriveSyncKeys, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
+import { createSyncSession } from '#lib/services/sync/protocol/syncSession.ts';
+import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const SOURCE = 'source-peer-id-0000000';

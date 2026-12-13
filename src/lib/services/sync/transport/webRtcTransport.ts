@@ -1,7 +1,7 @@
 import { SYNC_DATACHANNEL_BUFFER_HIGH_BYTES, SYNC_DATACHANNEL_LABEL } from '#lib/configs/client.ts';
 import { Option, Schema } from 'effect';
 import { Subject, type Observable } from 'rxjs';
-import type { SyncTransport, SyncTransportFrame } from './syncTransport';
+import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 
 export const SyncSignal = Schema.Struct({
   description: Schema.optional(

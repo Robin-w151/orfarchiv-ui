@@ -9,9 +9,9 @@ import type BookmarksDb from '#lib/stores/persistence/bookmarksDb.ts';
 import { Effect, Option, Schema } from 'effect';
 import { filter, type Subscription } from 'rxjs';
 import { get } from 'svelte/store';
-import type { SyncClient } from './syncClient';
-import { randomId } from './syncCrypto';
-import { SyncFrameKind, type SyncMessage } from './syncFrames';
+import type { SyncClient } from '#lib/services/sync/syncClient.ts';
+import { randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { SyncFrameKind, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
 
 export interface BookmarkMergePlan {
   readonly toAdd: Array<Story>;

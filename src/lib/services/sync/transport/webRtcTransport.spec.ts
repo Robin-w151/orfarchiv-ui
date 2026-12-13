@@ -1,7 +1,7 @@
 import { SYNC_DATACHANNEL_LABEL } from '#lib/configs/client.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { FakeNetwork, type FakeDataChannel } from './fakePeerConnection';
-import type { SyncTransport, SyncTransportFrame } from './syncTransport';
+import { FakeNetwork, type FakeDataChannel } from '#lib/services/sync/testing/fakePeerConnection.ts';
+import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 import {
   WebRtcEventType,
   createWebRtcTransport,
@@ -10,7 +10,7 @@ import {
   type SyncSignal,
   type WebRtcEvent,
   type WebRtcTransport,
-} from './webRtcTransport';
+} from '#lib/services/sync/transport/webRtcTransport.ts';
 
 const A = 'AAAAAAAAAAAAAAAAAAAAAA';
 const B = 'BBBBBBBBBBBBBBBBBBBBBB';

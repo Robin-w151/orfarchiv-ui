@@ -5,10 +5,10 @@ import type { SyncKeys, SyncPeer } from '#lib/models/sync.ts';
 import { Effect } from 'effect';
 import { BehaviorSubject, Subject } from 'rxjs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys, randomId } from './syncCrypto';
-import { SyncFrameKind, encodeFrame, toFrames, type SyncMessage } from './syncFrames';
-import { createSyncSession, sortPeers, type SyncSession } from './syncSession';
-import type { SyncTransportFrame } from './syncTransport';
+import { deriveSyncKeys, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { SyncFrameKind, encodeFrame, toFrames, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
+import { createSyncSession, sortPeers, type SyncSession } from '#lib/services/sync/protocol/syncSession.ts';
+import type { SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';

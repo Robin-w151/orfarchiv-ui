@@ -1,7 +1,7 @@
 import { browser } from '$app/env';
 import type { Bookmarks } from '#lib/models/bookmarks.ts';
 import type { Story } from '#lib/models/story.ts';
-import { mergeBookmarks, type BookmarkMergeResult } from '#lib/services/sync/bookmarkSync.ts';
+import { mergeBookmarks, type BookmarkMergeResult } from '#lib/services/sync/bookmarks/bookmarkSync.ts';
 import { liveQuery } from 'dexie';
 import { writable, type Readable } from 'svelte/store';
 import BookmarksDb from './persistence/bookmarksDb';

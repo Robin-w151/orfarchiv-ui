@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createSyncLink, parseSyncCode, parseSyncFragment, SyncFragmentType } from './syncLink';
+import { createSyncLink, parseSyncCode, parseSyncFragment, SyncFragmentType } from '#lib/services/sync/syncLink.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 

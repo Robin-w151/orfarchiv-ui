@@ -1,8 +1,13 @@
 import { SYNC_WEBRTC_CONNECT_TIMEOUT_MS, SYNC_WEBRTC_DISCONNECT_GRACE_MS } from '#lib/configs/client.ts';
 import { SyncTransportType } from '#lib/models/sync.ts';
 import { BehaviorSubject, EMPTY, merge } from 'rxjs';
-import type { SyncTransport } from './syncTransport';
-import { WebRtcEventType, decodeSignal, type WebRtcEvent, type WebRtcTransport } from './webRtcTransport';
+import type { SyncTransport } from '#lib/services/sync/transport/syncTransport.ts';
+import {
+  WebRtcEventType,
+  decodeSignal,
+  type WebRtcEvent,
+  type WebRtcTransport,
+} from '#lib/services/sync/transport/webRtcTransport.ts';
 
 export interface SyncTransportRouterOptions {
   readonly peerId: string;

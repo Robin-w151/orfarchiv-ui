@@ -9,7 +9,7 @@ import {
 } from '#common/relay/relay.constants.ts';
 import { Result } from 'effect';
 import { ReplaySubject, Subject, type Observable } from 'rxjs';
-import type { SyncTransport, SyncTransportFrame } from './syncTransport';
+import type { SyncTransport, SyncTransportFrame } from '#lib/services/sync/transport/syncTransport.ts';
 
 export interface RelayTransportOptions {
   readonly url: string;

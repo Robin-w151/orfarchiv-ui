@@ -14,12 +14,19 @@ import { RelayCloseCode, RelayErrorCode } from '#common/relay/relay.constants.ts
 import { Effect, Exit } from 'effect';
 import { Subject, combineLatest, take, type Subscription } from 'rxjs';
 import { writable, type Readable } from 'svelte/store';
-import { createRelayTransport, type RelayTransport, type RelayTransportClose } from './relayTransport';
-import { deriveSyncKeys, randomId } from './syncCrypto';
-import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from './syncFrames';
-import { createSyncSession, type SyncSession } from './syncSession';
-import { createSyncTransportRouter, type SyncTransportRouter } from './syncTransportRouter';
-import { createWebRtcTransport, getIceServers } from './webRtcTransport';
+import {
+  createRelayTransport,
+  type RelayTransport,
+  type RelayTransportClose,
+} from '#lib/services/sync/transport/relayTransport.ts';
+import { deriveSyncKeys, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
+import { SyncFrameKind, type SyncFrameActivity, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
+import { createSyncSession, type SyncSession } from '#lib/services/sync/protocol/syncSession.ts';
+import {
+  createSyncTransportRouter,
+  type SyncTransportRouter,
+} from '#lib/services/sync/transport/syncTransportRouter.ts';
+import { createWebRtcTransport, getIceServers } from '#lib/services/sync/transport/webRtcTransport.ts';
 
 export interface SyncClientEnvironment {
   readonly relayUrl: string | undefined;

@@ -2,7 +2,7 @@ import { SYNC_CHUNK_BYTES } from '#lib/configs/client.ts';
 import { SyncDecryptError, SyncFrameDecodeError } from '#lib/errors/errors.ts';
 import { Effect, Result } from 'effect';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { deriveSyncKeys, encrypt, randomId } from './syncCrypto';
+import { deriveSyncKeys, encrypt, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
 import {
   additionalData,
   createFrameReassembler,
@@ -11,7 +11,7 @@ import {
   splitUtf8,
   toFrames,
   type SyncFrame,
-} from './syncFrames';
+} from '#lib/services/sync/protocol/syncFrames.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';

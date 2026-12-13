@@ -9,7 +9,7 @@ import {
 import { SyncFrameDecodeError } from '#lib/errors/errors.ts';
 import { SyncDeviceName, type SyncKeys } from '#lib/models/sync.ts';
 import { Effect, Result, Schema } from 'effect';
-import { decrypt, encrypt, randomId } from './syncCrypto';
+import { decrypt, encrypt, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
 
 export const SyncFrameKind = {
   Hello: 'hello',
