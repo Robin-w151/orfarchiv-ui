@@ -30,7 +30,8 @@
     'border border-blue-200 dark:border-gray-700 rounded-full',
   ];
   const statusClass = 'flex items-start gap-2 text-right';
-  const dotClass = 'shrink-0 size-2.5 mt-[0.4375rem] rounded-full';
+  const dotWrapperClass = 'flex items-center shrink-0 h-lh';
+  const dotClass = 'size-2.5 rounded-full';
   const deviceListClass = 'flex flex-col divide-y divide-gray-200 dark:divide-gray-700';
   const deviceItemClass = 'flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0';
   const deviceClass = 'flex flex-wrap items-center gap-2 min-w-0';
@@ -75,7 +76,9 @@
 <Item noColumn>
   <span>Status</span>
   <span class={statusClass}>
-    <span class={[dotClass, getStatusDotClass(status)]} aria-hidden="true"></span>
+    <span class={dotWrapperClass} aria-hidden="true">
+      <span class={[dotClass, getStatusDotClass(status)]}></span>
+    </span>
     <span role="status">{statusText}</span>
   </span>
 </Item>

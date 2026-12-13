@@ -14,10 +14,16 @@
   const SCAN_INTERVAL_MS = 125;
   const SCAN_MAX_SIZE = 640;
 
-  type ScannerState = 'Starting' | 'Scanning' | 'Denied' | 'Unavailable';
+  const ScannerState = {
+    Starting: 'Starting',
+    Scanning: 'Scanning',
+    Denied: 'Denied',
+    Unavailable: 'Unavailable',
+  } as const;
+  type ScannerState = (typeof ScannerState)[keyof typeof ScannerState];
 
   let videoRef = $state<HTMLVideoElement>();
-  let scannerState = $state<ScannerState>('Starting');
+  let scannerState = $state<ScannerState>(ScannerState.Starting);
   let showInvalidHint = $state(false);
 
   let stream: MediaStream | undefined;
@@ -27,6 +33,7 @@
   let canvas: HTMLCanvasElement | undefined;
 
   const modalClass = 'w-full sm:w-lg';
+  const headerClass = 'text-xl';
   const contentClass = 'flex flex-col items-center gap-4 text-gray-800 dark:text-gray-300';
   const videoClass = 'w-72 sm:w-96 aspect-square object-cover bg-black rounded-md';
   const hintClass = 'text-sm text-gray-600 dark:text-gray-400 text-center';
@@ -39,14 +46,14 @@
 
   async function start(): Promise<void> {
     const current = ++session;
-    scannerState = 'Starting';
+    scannerState = ScannerState.Starting;
 
     let mediaStream: MediaStream;
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     } catch (error) {
       if (current === session) {
-        scannerState = isPermissionError(error) ? 'Denied' : 'Unavailable';
+        scannerState = isPermissionError(error) ? ScannerState.Denied : ScannerState.Unavailable;
       }
       return;
     }
@@ -58,7 +65,7 @@
 
     stream = mediaStream;
     videoRef.srcObject = mediaStream;
-    scannerState = 'Scanning';
+    scannerState = ScannerState.Scanning;
     try {
       await videoRef.play();
     } catch {
@@ -139,7 +146,7 @@
   function handleVisibilityChange(): void {
     if (document.visibilityState === 'hidden') {
       stop();
-    } else if (!stream && scannerState !== 'Denied') {
+    } else if (!stream && scannerState !== ScannerState.Denied) {
       void start();
     }
   }
@@ -154,14 +161,14 @@
 
 <Modal class={modalClass} label="QR-Code scannen" onClose={handleClose}>
   <div class={contentClass}>
-    <h2 class="text-xl">QR-Code scannen</h2>
-    {#if scannerState === 'Denied'}
+    <h2 class={headerClass}>QR-Code scannen</h2>
+    {#if scannerState === ScannerState.Denied}
       <p class={errorClass} role="alert">Kamerazugriff verweigert</p>
       <p class={hintClass}>
         Erlaube den Kamerazugriff in den Browsereinstellungen oder verbinde dich über den Link oder die manuelle Eingabe
         des Schlüssels.
       </p>
-    {:else if scannerState === 'Unavailable'}
+    {:else if scannerState === ScannerState.Unavailable}
       <p class={errorClass} role="alert">Kamera nicht verfügbar</p>
       <p class={hintClass}>Verbinde dich über den Link oder die manuelle Eingabe des Schlüssels.</p>
     {:else}

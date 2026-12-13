@@ -3,6 +3,7 @@
   import { NOTIFICATION_COPY_LINK_TIMEOUT } from '#lib/configs/client.ts';
   import notifications from '#lib/stores/notifications.ts';
   import { logger } from '#lib/utils/logger.ts';
+  import { isWebShareAvailable } from '#lib/utils/support.ts';
   import { Camera, ClipboardDocument, Eye, EyeSlash, QrCode, Share } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
   import SyncQrCode from './SyncQrCode.svelte';
@@ -30,7 +31,7 @@
 
   async function handleShareLinkClick(): Promise<void> {
     const shareData = { title: 'ORF Archiv Synchronisierung', url: link };
-    if (navigator.share && (navigator.canShare?.(shareData) ?? true)) {
+    if (isWebShareAvailable(shareData)) {
       try {
         await navigator.share(shareData);
         return;
@@ -103,7 +104,7 @@
 {#if showSecret}
   <div class="flex items-center gap-2">
     <code class={secretClass} data-testid="sync-secret">{secret}</code>
-    <Button btnType="secondary" iconOnly round title="Schlüssel kopieren" onclick={handleCopySecretClick}>
+    <Button btnType="secondary" iconOnly title="Schlüssel kopieren" onclick={handleCopySecretClick}>
       <Icon src={ClipboardDocument} theme="outlined" class="size-6" />
     </Button>
   </div>

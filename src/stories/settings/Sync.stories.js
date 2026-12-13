@@ -17,10 +17,7 @@ const args = {
   pullingPeerId: undefined,
   canScanQrCode: true,
   onCreateSecret: () => console.log('Create secret.'),
-  onJoinSecret: (value) => {
-    console.log(`Join secret ${value}.`);
-    return false;
-  },
+  onJoinSecret: (value) => console.log(`Join secret ${value}.`),
   onDeviceNameChange: (name) => console.log(`Change device name to ${name}.`),
   onPull: (peer) => console.log(`Pull bookmarks from ${peer.deviceName}.`),
   onRenewSecret: () => console.log('Renew secret.'),

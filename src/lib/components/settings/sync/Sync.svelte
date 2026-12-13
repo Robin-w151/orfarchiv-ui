@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
-  import { NOTIFICATION_BOOKMARK_TIMEOUT } from '#lib/configs/client.ts';
+  import { NOTIFICATION_SYNC_TIMEOUT } from '#lib/configs/client.ts';
   import { BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
   import type { SyncPeer } from '#lib/models/sync.ts';
   import bookmarkSync from '#lib/services/sync/bookmarks/bookmarkSyncService.ts';
@@ -12,7 +12,7 @@
   import syncPeers from '#lib/stores/syncPeers.ts';
   import syncSettings from '#lib/stores/syncSettings.ts';
   import syncStatus from '#lib/stores/syncStatus.ts';
-  import { Cause, Effect, Exit, Option, Result } from 'effect';
+  import { Cause, Effect, Exit, Option } from 'effect';
   import { onMount } from 'svelte';
   import SyncConfirmModal from './SyncConfirmModal.svelte';
   import SyncQrScanner from './SyncQrScanner.svelte';
@@ -21,7 +21,7 @@
   type Confirmation =
     { readonly type: 'Join'; readonly secret: string } | { readonly type: 'Renew' } | { readonly type: 'End' };
 
-  const notificationOptions = { forceAppNotification: true, timeoutInMs: NOTIFICATION_BOOKMARK_TIMEOUT };
+  const notificationOptions = { forceAppNotification: true, timeoutInMs: NOTIFICATION_SYNC_TIMEOUT };
 
   let origin = $state('');
   let pullingPeerId = $state<string>();
@@ -107,8 +107,8 @@
     syncSettings.generateSecret();
   }
 
-  function handleJoinSecret(value: string): boolean {
-    return Result.isSuccess(syncSettings.setSecret(value));
+  function handleJoinSecret(value: string): void {
+    syncSettings.setSecret(value);
   }
 
   function handleDeviceNameChange(name: string): void {
@@ -162,21 +162,19 @@
     confirmation = { type: 'End' };
   }
 
-  function handleConfirm(): void {
-    const current = confirmation;
+  function handleConfirmJoin(secret: string): void {
     confirmation = undefined;
+    syncSettings.setSecret(secret);
+  }
 
-    switch (current?.type) {
-      case 'Join':
-        syncSettings.setSecret(current.secret);
-        break;
-      case 'Renew':
-        syncSettings.generateSecret();
-        break;
-      case 'End':
-        syncSettings.clearSecret();
-        break;
-    }
+  function handleConfirmRenew(): void {
+    confirmation = undefined;
+    syncSettings.generateSecret();
+  }
+
+  function handleConfirmEnd(): void {
+    confirmation = undefined;
+    syncSettings.clearSecret();
   }
 
   function handleCancel(): void {
@@ -207,26 +205,27 @@
 {/if}
 
 {#if confirmation?.type === 'Join'}
+  {@const secret = confirmation.secret}
   <SyncConfirmModal
     title="Mit diesem Schlüssel synchronisieren?"
     message={$syncSettings.secret
       ? 'Dieses Gerät verlässt dabei seine aktuelle Synchronisierungsgruppe. Deine Lesezeichen bleiben erhalten.'
       : 'Dieses Gerät wird mit den Geräten verbunden, die diesen Schlüssel verwenden. Deine Lesezeichen bleiben erhalten.'}
-    onConfirm={handleConfirm}
+    onConfirm={() => handleConfirmJoin(secret)}
     onCancel={handleCancel}
   />
 {:else if confirmation?.type === 'Renew'}
   <SyncConfirmModal
     title="Neuen Schlüssel erstellen?"
     message="Andere Geräte müssen neu verbunden werden."
-    onConfirm={handleConfirm}
+    onConfirm={handleConfirmRenew}
     onCancel={handleCancel}
   />
 {:else if confirmation?.type === 'End'}
   <SyncConfirmModal
     title="Synchronisierung beenden?"
     message="Der Schlüssel wird von diesem Gerät entfernt. Deine Lesezeichen bleiben erhalten."
-    onConfirm={handleConfirm}
+    onConfirm={handleConfirmEnd}
     onCancel={handleCancel}
   />
 {/if}

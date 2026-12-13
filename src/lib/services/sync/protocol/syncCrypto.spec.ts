@@ -1,7 +1,13 @@
 import { InvalidSyncSecretError, SyncDecryptError } from '#lib/errors/errors.ts';
 import { Effect, Result } from 'effect';
 import { describe, expect, it } from 'vitest';
-import { decrypt, deriveSyncKeys, encrypt, normalizeSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
+import {
+  decrypt,
+  deriveSyncKeys,
+  encrypt,
+  isValidSecret,
+  normalizeSecret,
+} from '#lib/services/sync/protocol/syncCrypto.ts';
 
 const SECRET = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const OTHER_SECRET = '9b2c6e1a-7d4f-4a3b-8c5e-1f0a2b3c4d5e';
@@ -41,6 +47,18 @@ function flipByte(payload: string, index: number) {
 }
 
 describe('syncCrypto', () => {
+  describe('isValidSecret', () => {
+    it.each([
+      [' 3F2504E0-4F89-41D3-9A0C-0305E82C3301 ', true],
+      [SECRET, true],
+      ['abc', false],
+      ['', false],
+      ['6ba7b810-9dad-11d1-80b4-00c04fd430c8', false],
+    ])('checks %j', (input, expected) => {
+      expect(isValidSecret(input)).toBe(expected);
+    });
+  });
+
   describe('normalizeSecret', () => {
     it.each([
       [' 3F2504E0-4F89-41D3-9A0C-0305E82C3301 ', SECRET],

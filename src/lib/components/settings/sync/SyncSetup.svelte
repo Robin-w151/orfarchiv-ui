@@ -3,6 +3,7 @@
   import Button from '#lib/components/shared/controls/Button.svelte';
   import Input from '#lib/components/shared/controls/Input.svelte';
   import Label from '#lib/components/shared/controls/Label.svelte';
+  import { isValidSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
   import { Camera } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
   import { syncButtonGridClass, syncButtonClass } from './syncStyles.ts';
@@ -10,7 +11,7 @@
   interface Props {
     canScanQrCode?: boolean;
     onCreateSecret?: () => void;
-    onJoinSecret?: (value: string) => boolean;
+    onJoinSecret?: (value: string) => void;
     onScanQrCode?: () => void;
   }
 
@@ -19,6 +20,7 @@
   let showJoinForm = $state(false);
   let secretValue = $state('');
   let isInvalid = $state(false);
+  let checkedValue: string | undefined;
 
   const errorClass = 'text-sm text-red-700 dark:text-red-500';
 
@@ -31,13 +33,29 @@
     isInvalid = false;
   }
 
-  function handleSecretValueChange(): void {
-    isInvalid = false;
+  function handleSecretValueChange(value?: string): void {
+    if (value !== checkedValue) {
+      isInvalid = false;
+    }
+  }
+
+  function handleSecretBlur(): void {
+    if (secretValue.trim()) {
+      validate();
+    }
   }
 
   function handleJoinSubmit(event: SubmitEvent): void {
     event.preventDefault();
-    isInvalid = !(onJoinSecret?.(secretValue) ?? false);
+    if (validate()) {
+      onJoinSecret?.(secretValue);
+    }
+  }
+
+  function validate(): boolean {
+    checkedValue = secretValue;
+    isInvalid = !isValidSecret(secretValue);
+    return !isInvalid;
   }
 </script>
 
@@ -65,6 +83,7 @@
           bind:value={secretValue}
           placeholder="xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx"
           onValueChange={handleSecretValueChange}
+          onblur={handleSecretBlur}
         />
       </Label>
       {#if isInvalid}

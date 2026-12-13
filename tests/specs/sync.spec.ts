@@ -89,6 +89,19 @@ test.describe('Sync', () => {
     expect(await settingsPage.getSyncSecret()).toBeUndefined();
   });
 
+  test('validates the manual secret when leaving the field', async ({ settingsPage }) => {
+    await settingsPage.syncJoinSecretButton.click();
+    await settingsPage.syncSecretInput.fill('abc');
+    await settingsPage.syncSecretInput.press('Tab');
+
+    await expect(settingsPage.syncSection.getByRole('alert')).toHaveText('Ungültiger Schlüssel');
+
+    await settingsPage.syncSecretInput.fill(randomUUID());
+    await expect(settingsPage.syncSection.getByRole('alert')).toBeHidden();
+    await settingsPage.syncSecretInput.press('Tab');
+    await expect(settingsPage.syncSection.getByRole('alert')).toBeHidden();
+  });
+
   test('joins with a valid manual secret', async ({ settingsPage }) => {
     const secret = randomUUID();
 

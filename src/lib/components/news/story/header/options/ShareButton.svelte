@@ -4,6 +4,7 @@
   import type { Story } from '#lib/models/story.ts';
   import notifications from '#lib/stores/notifications.ts';
   import { logger } from '#lib/utils/logger.ts';
+  import { isClipboardAvailable, isWebShareAvailable } from '#lib/utils/support.ts';
   import { ClipboardDocument, Share } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
 
@@ -18,14 +19,6 @@
   let shareData = $derived(story?.url ? { text: story?.url } : undefined);
   let showShareButton = $derived(shareData && isWebShareAvailable(shareData));
   let showCopyToClipboardButton = $derived(isClipboardAvailable());
-
-  function isWebShareAvailable(data: ShareData): boolean {
-    return navigator.canShare?.(data) && !!navigator.share;
-  }
-
-  function isClipboardAvailable(): boolean {
-    return !!navigator.clipboard?.writeText;
-  }
 
   async function handleShareArticleClick(): Promise<void> {
     try {

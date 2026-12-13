@@ -13,12 +13,13 @@
 
   const modalClass = 'w-full sm:w-lg';
   const contentClass = 'flex flex-col items-center gap-4 text-gray-800 dark:text-gray-300';
+  const headerClass = 'text-xl';
   const qrClass = 'size-64 sm:size-80 rounded-md';
 </script>
 
 <Modal class={modalClass} label="QR-Code" {onClose}>
   <div class={contentClass}>
-    <h2 class="text-xl">QR-Code</h2>
+    <h2 class={headerClass}>QR-Code</h2>
     <svg
       class={qrClass}
       viewBox="0 0 {qrCode.size} {qrCode.size}"

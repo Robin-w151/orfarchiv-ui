@@ -12,6 +12,10 @@ const RANDOM_ID_BYTES = 16;
 const textEncoder = new TextEncoder();
 const isSyncSecret = Schema.is(SyncSecret);
 
+export function isValidSecret(input: string) {
+  return isSyncSecret(input.trim().toLowerCase());
+}
+
 export function normalizeSecret(input: string) {
   const secret = input.trim().toLowerCase();
   if (!isSyncSecret(secret)) {
