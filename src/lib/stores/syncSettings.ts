@@ -3,7 +3,7 @@ import { SYNC_DEVICE_NAME_FALLBACK, SYNC_DEVICE_NAME_MAX_LENGTH, SYNC_STORE_NAME
 import { SyncDeviceName, SyncSecret, type SyncSettings } from '#lib/models/sync.ts';
 import { normalizeSecret } from '#lib/services/sync/protocol/syncCrypto.ts';
 import { uuid } from '#lib/utils/uuid.ts';
-import { Effect, Result, Schema } from 'effect';
+import { Effect, Option, Result, Schema } from 'effect';
 import { persisted } from 'svelte-persisted-store';
 
 const DEVICE_PLATFORMS = [
@@ -25,51 +25,43 @@ const DEVICE_BROWSERS = [
   { pattern: /Version\/.*Safari\//, label: 'Safari' },
 ] as const;
 
-const isSyncSecret = Schema.is(SyncSecret);
-const isSyncDeviceName = Schema.is(SyncDeviceName);
+const SHORT_ID_LENGTH = 4;
 
-export function deriveDeviceName(userAgent: string) {
-  const platform = DEVICE_PLATFORMS.find(({ pattern }) => pattern.test(userAgent))?.label;
-  const browserName = DEVICE_BROWSERS.find(({ pattern }) => pattern.test(userAgent))?.label;
-  const name = [platform, browserName].filter(Boolean).join(' · ');
-  return name || SYNC_DEVICE_NAME_FALLBACK;
-}
-
-export function parseStoredSyncSettings(value: string | null, defaultDeviceName: string) {
-  const defaults: SyncSettings = { deviceName: defaultDeviceName };
-  if (!value) {
-    return defaults;
-  }
-
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== 'object') {
-      return defaults;
-    }
-
-    const secret = 'secret' in parsed && isSyncSecret(parsed.secret) ? parsed.secret : undefined;
-    const deviceName =
-      'deviceName' in parsed && isSyncDeviceName(parsed.deviceName) ? parsed.deviceName : defaultDeviceName;
-    return toSyncSettings(secret, deviceName);
-  } catch {
-    return defaults;
-  }
-}
-
-function toSyncSettings(secret: string | undefined, deviceName: string) {
-  return secret ? { secret, deviceName } : { deviceName };
-}
-
-function normalizeDeviceName(name: string, defaultDeviceName: string) {
-  const deviceName = name.trim().slice(0, SYNC_DEVICE_NAME_MAX_LENGTH).trim();
-  return deviceName || defaultDeviceName;
-}
+const StoredSyncSettings = Schema.fromJsonString(
+  Schema.Struct({ secret: Schema.optional(Schema.Unknown), deviceName: Schema.optional(Schema.Unknown) }),
+);
+const decodeStoredSyncSettings = Schema.decodeUnknownOption(StoredSyncSettings);
+const decodeSyncSecret = Schema.decodeUnknownOption(SyncSecret);
+const decodeSyncDeviceName = Schema.decodeUnknownOption(SyncDeviceName);
 
 const defaultDeviceName = deriveDeviceName(browser ? navigator.userAgent : '');
 const initialState: SyncSettings = { deviceName: defaultDeviceName };
 
 sanitizeLocalStorage();
 const syncSettings = createSyncSettingsStore();
+
+export function deriveDeviceName(userAgent: string, createShortId = randomShortId) {
+  const platform = DEVICE_PLATFORMS.find(({ pattern }) => pattern.test(userAgent))?.label;
+  const browserName = DEVICE_BROWSERS.find(({ pattern }) => pattern.test(userAgent))?.label;
+  const name = [platform, browserName].filter(Boolean).join(' · ');
+  return name || `${SYNC_DEVICE_NAME_FALLBACK} ${createShortId()}`;
+}
+
+export function parseStoredSyncSettings(value: string | null, defaultDeviceName: string): SyncSettings {
+  const stored = Option.getOrUndefined(decodeStoredSyncSettings(value));
+  const secret = Option.getOrUndefined(decodeSyncSecret(stored?.secret));
+  const deviceName = Option.getOrElse(decodeSyncDeviceName(stored?.deviceName), () => defaultDeviceName);
+  return secret ? { secret, deviceName } : { deviceName };
+}
+
+function randomShortId() {
+  return uuid().slice(0, SHORT_ID_LENGTH).toUpperCase();
+}
+
+function normalizeDeviceName(name: string) {
+  const deviceName = name.trim().slice(0, SYNC_DEVICE_NAME_MAX_LENGTH).trim();
+  return deviceName || defaultDeviceName;
+}
 
 function sanitizeLocalStorage() {
   if (!browser) {
@@ -85,24 +77,24 @@ function createSyncSettingsStore() {
 
   function generateSecret() {
     const secret = uuid();
-    update((settings) => toSyncSettings(secret, settings.deviceName));
+    update((settings) => ({ ...settings, secret }));
     return secret;
   }
 
   function setSecret(value: string) {
     const result = Effect.runSync(Effect.result(normalizeSecret(value)));
     if (Result.isSuccess(result)) {
-      update((settings) => toSyncSettings(result.success, settings.deviceName));
+      update((settings) => ({ ...settings, secret: result.success }));
     }
     return result;
   }
 
   function clearSecret() {
-    update((settings) => toSyncSettings(undefined, settings.deviceName));
+    update(({ deviceName }) => ({ deviceName }));
   }
 
   function setDeviceName(name: string) {
-    update((settings) => toSyncSettings(settings.secret, normalizeDeviceName(name, defaultDeviceName)));
+    update((settings) => ({ ...settings, deviceName: normalizeDeviceName(name) }));
   }
 
   return {

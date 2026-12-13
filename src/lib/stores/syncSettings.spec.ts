@@ -53,10 +53,14 @@ describe('syncSettings', () => {
       ],
       ['Mozilla/5.0 (X11; Linux x86_64) SomeUnknownBrowser/1.0', 'Linux'],
       ['SomeUnknownBrowser/1.0 Firefox/133.0', 'Firefox'],
-      ['curl/8.11.0', 'Gerät'],
-      ['', 'Gerät'],
+      ['curl/8.11.0', 'Gerät 3F25'],
+      ['', 'Gerät 3F25'],
     ])('derives the device name from %j', (userAgent, expected) => {
-      expect(deriveDeviceName(userAgent)).toBe(expected);
+      expect(deriveDeviceName(userAgent, () => '3F25')).toBe(expected);
+    });
+
+    it('adds a random short id to the fallback name', () => {
+      expect(deriveDeviceName('')).toMatch(/^Gerät [0-9A-F]{4}$/);
     });
   });
 
@@ -147,7 +151,7 @@ describe('syncSettings', () => {
 
     it('falls back to the derived device name for a blank name', () => {
       syncSettings.setDeviceName('   ');
-      expect(get(syncSettings).deviceName).toBe(deriveDeviceName(''));
+      expect(get(syncSettings).deviceName).toMatch(/^Gerät [0-9A-F]{4}$/);
     });
   });
 });
