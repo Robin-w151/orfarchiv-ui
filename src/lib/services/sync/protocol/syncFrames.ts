@@ -12,19 +12,19 @@ import { Effect, Result, Schema } from 'effect';
 import { decrypt, encrypt, randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
 
 export const SyncFrameKind = {
-  Hello: 'hello',
-  Bye: 'bye',
-  Signal: 'signal',
-  SyncRequest: 'sync-request',
-  SyncResponse: 'sync-response',
+  Hello: 'Hello',
+  Bye: 'Bye',
+  Signal: 'Signal',
+  SyncRequest: 'SyncRequest',
+  SyncResponse: 'SyncResponse',
 } as const;
 export type SyncFrameKind = (typeof SyncFrameKind)[keyof typeof SyncFrameKind];
 
 export const SyncFrame = Schema.Struct({
-  v: Schema.Literal(SYNC_FRAME_VERSION),
-  kind: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,31}$/)),
-  msgId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),
-  seq: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  version: Schema.Literal(SYNC_FRAME_VERSION),
+  kind: Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9-]{0,31}$/)),
+  messageId: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{22}$/)),
+  sequence: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   final: Schema.Boolean,
   body: Schema.String,
 });
@@ -74,14 +74,14 @@ export function splitUtf8(text: string, maxBytes = SYNC_CHUNK_BYTES) {
   return chunks;
 }
 
-export function toFrames(kind: string, body: unknown, msgId = randomId()) {
+export function toFrames(kind: string, body: unknown, messageId = randomId()) {
   const chunks = splitUtf8(JSON.stringify(body ?? null));
-  return chunks.map((chunk, seq): SyncFrame => ({
-    v: SYNC_FRAME_VERSION,
+  return chunks.map((chunk, sequence): SyncFrame => ({
+    version: SYNC_FRAME_VERSION,
     kind,
-    msgId,
-    seq,
-    final: seq === chunks.length - 1,
+    messageId,
+    sequence,
+    final: sequence === chunks.length - 1,
     body: chunk,
   }));
 }
@@ -112,7 +112,7 @@ export function decodeFrame(keys: SyncKeys, payload: string, fromPeerId: string,
 interface PendingMessage {
   readonly kind: string;
   readonly chunks: Map<number, string>;
-  finalSeq?: number;
+  finalSequence?: number;
   bytes: number;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -126,59 +126,65 @@ export function createFrameReassembler({
   const buffers = new Map<string, Map<string, PendingMessage>>();
 
   function push(from: string, frame: SyncFrame): SyncMessage | undefined {
-    if (frame.seq === 0 && frame.final) {
+    if (frame.sequence === 0 && frame.final) {
       return parseMessage(from, frame.kind, frame.body);
     }
 
     const peerBuffer = buffers.get(from) ?? new Map<string, PendingMessage>();
     buffers.set(from, peerBuffer);
 
-    let pending = peerBuffer.get(frame.msgId);
+    let pending = peerBuffer.get(frame.messageId);
     if (pending && pending.kind !== frame.kind) {
-      dropMessage(from, frame.msgId);
+      dropMessage(from, frame.messageId);
       return undefined;
     }
 
     const frameBytes = frame.body.length + FRAME_OVERHEAD_BYTES;
     if (peerBytes(from) + frameBytes > maxBytesPerPeer) {
-      dropMessage(from, frame.msgId);
+      dropMessage(from, frame.messageId);
       return undefined;
     }
 
     if (!pending) {
-      pending = { kind: frame.kind, chunks: new Map(), bytes: 0, timer: startTimer(from, frame.msgId) };
-      peerBuffer.set(frame.msgId, pending);
+      pending = { kind: frame.kind, chunks: new Map(), bytes: 0, timer: startTimer(from, frame.messageId) };
+      peerBuffer.set(frame.messageId, pending);
     } else {
       clearTimeout(pending.timer);
-      pending.timer = startTimer(from, frame.msgId);
+      pending.timer = startTimer(from, frame.messageId);
     }
 
-    if (pending.chunks.has(frame.seq) || (pending.finalSeq !== undefined && frame.seq > pending.finalSeq)) {
+    if (
+      pending.chunks.has(frame.sequence) ||
+      (pending.finalSequence !== undefined && frame.sequence > pending.finalSequence)
+    ) {
       return undefined;
     }
     if (frame.final) {
-      if (pending.finalSeq !== undefined || [...pending.chunks.keys()].some((seq) => seq > frame.seq)) {
-        dropMessage(from, frame.msgId);
+      if (
+        pending.finalSequence !== undefined ||
+        [...pending.chunks.keys()].some((sequence) => sequence > frame.sequence)
+      ) {
+        dropMessage(from, frame.messageId);
         return undefined;
       }
-      pending.finalSeq = frame.seq;
+      pending.finalSequence = frame.sequence;
     }
 
-    pending.chunks.set(frame.seq, frame.body);
+    pending.chunks.set(frame.sequence, frame.body);
     pending.bytes += frameBytes;
 
-    if (pending.finalSeq === undefined || pending.chunks.size !== pending.finalSeq + 1) {
+    if (pending.finalSequence === undefined || pending.chunks.size !== pending.finalSequence + 1) {
       return undefined;
     }
 
     const chunks = pending.chunks;
-    dropMessage(from, frame.msgId);
-    const text = Array.from({ length: chunks.size }, (_, seq) => chunks.get(seq)).join('');
+    dropMessage(from, frame.messageId);
+    const text = Array.from({ length: chunks.size }, (_, sequence) => chunks.get(sequence)).join('');
     return parseMessage(from, frame.kind, text);
   }
 
-  function startTimer(from: string, msgId: string) {
-    return setTimeout(() => dropMessage(from, msgId), timeoutMs);
+  function startTimer(from: string, messageId: string) {
+    return setTimeout(() => dropMessage(from, messageId), timeoutMs);
   }
 
   function peerBytes(from: string) {
@@ -189,12 +195,12 @@ export function createFrameReassembler({
     return bytes;
   }
 
-  function dropMessage(from: string, msgId: string) {
+  function dropMessage(from: string, messageId: string) {
     const peerBuffer = buffers.get(from);
-    const pending = peerBuffer?.get(msgId);
+    const pending = peerBuffer?.get(messageId);
     if (pending) {
       clearTimeout(pending.timer);
-      peerBuffer?.delete(msgId);
+      peerBuffer?.delete(messageId);
     }
     if (peerBuffer?.size === 0) {
       buffers.delete(from);
@@ -202,8 +208,8 @@ export function createFrameReassembler({
   }
 
   function dropPeer(from: string) {
-    for (const msgId of [...(buffers.get(from)?.keys() ?? [])]) {
-      dropMessage(from, msgId);
+    for (const messageId of [...(buffers.get(from)?.keys() ?? [])]) {
+      dropMessage(from, messageId);
     }
   }
 

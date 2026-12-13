@@ -23,17 +23,19 @@ export interface SyncSessionOptions {
   readonly now?: () => number;
 }
 
-type SessionEvent =
-  | { readonly type: 'peers'; readonly peers: ReadonlyArray<string> }
-  | { readonly type: 'frame'; readonly frame: SyncTransportFrame };
-
 const isHelloBody = Schema.is(SyncHelloBody);
 
 export function sortPeers(peers: Iterable<SyncPeer>) {
-  return [...peers].sort(
-    (a, b) =>
-      a.deviceName.localeCompare(b.deviceName, 'de') || (a.peerId < b.peerId ? -1 : a.peerId > b.peerId ? 1 : 0),
+  return [...peers].toSorted(
+    (a, b) => a.deviceName.localeCompare(b.deviceName, 'de') || comparePeerIds(a.peerId, b.peerId),
   );
+}
+
+function comparePeerIds(a: string, b: string) {
+  if (a === b) {
+    return 0;
+  }
+  return a < b ? -1 : 1;
 }
 
 export function createSyncSession({
@@ -52,25 +54,21 @@ export function createSyncSession({
   const greeted = new Set<string>();
   const peers = new Map<string, SyncPeer>();
   let deviceName = initialDeviceName;
-  let disposed = false;
+  let closed = false;
 
   const subscription = merge(
-    relayPeers.pipe(map((list): SessionEvent => ({ type: 'peers', peers: list }))),
-    transport.onFrame.pipe(map((frame): SessionEvent => ({ type: 'frame', frame }))),
+    relayPeers.pipe(map((list) => () => handlePeers(list))),
+    transport.onFrame.pipe(map((frame) => () => handleFrame(frame))),
   )
-    .pipe(concatMap((event) => handleEvent(event)))
+    .pipe(concatMap((task) => runTask(task)))
     .subscribe();
 
-  async function handleEvent(event: SessionEvent) {
-    if (disposed) {
+  async function runTask(task: () => void | Promise<void>) {
+    if (closed) {
       return;
     }
     try {
-      if (event.type === 'peers') {
-        handlePeers(event.peers);
-      } else {
-        await handleFrame(event.frame);
-      }
+      await task();
     } catch {
       return;
     }
@@ -95,7 +93,7 @@ export function createSyncSession({
 
   async function handleFrame({ from, payload }: SyncTransportFrame) {
     const exit = await Effect.runPromiseExit(decodeFrame(keys, payload, from, peerId));
-    if (disposed || Exit.isFailure(exit)) {
+    if (closed || Exit.isFailure(exit)) {
       return;
     }
 
@@ -153,19 +151,19 @@ export function createSyncSession({
   }
 
   function publishPeers() {
-    if (!disposed) {
+    if (!closed) {
       peers$.next(sortPeers(peers.values()));
     }
   }
 
   async function send(to: string, kind: string, body: unknown) {
-    if (disposed) {
+    if (closed) {
       return false;
     }
     const payloads = await Promise.all(
       toFrames(kind, body).map((frame) => Effect.runPromise(encodeFrame(keys, frame, peerId, to))),
     );
-    return !disposed && payloads.every((payload) => transport.send(to, payload));
+    return !closed && payloads.every((payload) => transport.send(to, payload));
   }
 
   function setDeviceName(name: string) {
@@ -182,11 +180,11 @@ export function createSyncSession({
     await Promise.all([...greeted].map((id) => send(id, SyncFrameKind.Bye, null)));
   }
 
-  function dispose() {
-    if (disposed) {
+  function close() {
+    if (closed) {
       return;
     }
-    disposed = true;
+    closed = true;
     subscription.unsubscribe();
     reassembler.clear();
     peers.clear();
@@ -205,7 +203,7 @@ export function createSyncSession({
     send,
     setDeviceName,
     sayBye,
-    dispose,
+    close,
   };
 }
 

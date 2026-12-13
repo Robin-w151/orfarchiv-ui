@@ -85,12 +85,12 @@ export class EmbeddingError extends Data.TaggedError('EmbeddingError')<{
 export class InvalidSyncSecretError extends Data.TaggedError('InvalidSyncSecretError')<{
   message: string;
 }> {}
-export const SyncDecryptErrorReasons = Object.freeze({
-  invalidEncoding: 'invalid-encoding',
-  tooShort: 'too-short',
-  authenticationFailed: 'authentication-failed',
-} as const);
-export type SyncDecryptErrorReason = (typeof SyncDecryptErrorReasons)[keyof typeof SyncDecryptErrorReasons];
+export const SyncDecryptErrorReason = {
+  InvalidEncoding: 'InvalidEncoding',
+  TooShort: 'TooShort',
+  AuthenticationFailed: 'AuthenticationFailed',
+} as const;
+export type SyncDecryptErrorReason = (typeof SyncDecryptErrorReason)[keyof typeof SyncDecryptErrorReason];
 export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
   reason: SyncDecryptErrorReason;
   cause?: unknown;
@@ -98,13 +98,13 @@ export class SyncDecryptError extends Data.TaggedError('SyncDecryptError')<{
 export class SyncFrameDecodeError extends Data.TaggedError('SyncFrameDecodeError')<{
   cause?: unknown;
 }> {}
-export const BookmarkPullErrorReasons = Object.freeze({
-  timeout: 'Timeout',
-  peerLeft: 'PeerLeft',
-  transferFailed: 'TransferFailed',
-  mergeFailed: 'MergeFailed',
-} as const);
-export type BookmarkPullErrorReason = (typeof BookmarkPullErrorReasons)[keyof typeof BookmarkPullErrorReasons];
+export const BookmarkPullErrorReason = {
+  Timeout: 'Timeout',
+  PeerLeft: 'PeerLeft',
+  TransferFailed: 'TransferFailed',
+  MergeFailed: 'MergeFailed',
+} as const;
+export type BookmarkPullErrorReason = (typeof BookmarkPullErrorReason)[keyof typeof BookmarkPullErrorReason];
 export class BookmarkPullError extends Data.TaggedError('BookmarkPullError')<{
   reason: BookmarkPullErrorReason;
   cause?: unknown;

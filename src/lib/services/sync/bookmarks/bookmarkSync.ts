@@ -3,7 +3,7 @@ import {
   SYNC_PULL_NOTIFICATION_INTERVAL_MS,
   SYNC_PULL_TIMEOUT_MS,
 } from '#lib/configs/client.ts';
-import { BookmarkPullError, BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
+import { BookmarkPullError, BookmarkPullErrorReason } from '#lib/errors/errors.ts';
 import { Story } from '#lib/models/story.ts';
 import type BookmarksDb from '#lib/stores/persistence/bookmarksDb.ts';
 import { Effect, Option, Schema } from 'effect';
@@ -188,11 +188,11 @@ export function createBookmarkSync({
   function requestStories(peerId: string) {
     return new Promise<ReadonlyArray<unknown>>((resolve, reject) => {
       if (pending) {
-        reject(BookmarkPullErrorReasons.transferFailed);
+        reject(BookmarkPullErrorReason.TransferFailed);
         return;
       }
       if (deviceNameOf(peerId) === undefined) {
-        reject(BookmarkPullErrorReasons.peerLeft);
+        reject(BookmarkPullErrorReason.PeerLeft);
         return;
       }
 
@@ -201,7 +201,7 @@ export function createBookmarkSync({
 
       const restartTimer = () => {
         clearTimeout(current.timer);
-        current.timer = setTimeout(() => failPull(current, BookmarkPullErrorReasons.timeout), timeoutMs);
+        current.timer = setTimeout(() => failPull(current, BookmarkPullErrorReason.Timeout), timeoutMs);
       };
       restartTimer();
 
@@ -215,7 +215,7 @@ export function createBookmarkSync({
           }),
         client.peers.subscribe((peers) => {
           if (!peers.some((peer) => peer.peerId === peerId)) {
-            failPull(current, BookmarkPullErrorReasons.peerLeft);
+            failPull(current, BookmarkPullErrorReason.PeerLeft);
           }
         }),
       );
@@ -223,10 +223,10 @@ export function createBookmarkSync({
       client.send(peerId, SyncFrameKind.SyncRequest, { requestId: current.requestId }).then(
         (sent) => {
           if (!sent) {
-            failPull(current, BookmarkPullErrorReasons.transferFailed);
+            failPull(current, BookmarkPullErrorReason.TransferFailed);
           }
         },
-        () => failPull(current, BookmarkPullErrorReasons.transferFailed),
+        () => failPull(current, BookmarkPullErrorReason.TransferFailed),
       );
     });
   }
@@ -240,20 +240,20 @@ export function createBookmarkSync({
       const { stories, skippedInvalid } = decodeStories(items);
       const result = yield* Effect.tryPromise({
         try: () => mergeStories(stories),
-        catch: (cause) => new BookmarkPullError({ reason: BookmarkPullErrorReasons.mergeFailed, cause }),
+        catch: (cause) => new BookmarkPullError({ reason: BookmarkPullErrorReason.MergeFailed, cause }),
       });
       return { ...result, skippedInvalid } satisfies BookmarkPullResult;
     });
   }
 
-  function dispose() {
+  function close() {
     subscription.unsubscribe();
     if (pending) {
-      failPull(pending, BookmarkPullErrorReasons.transferFailed);
+      failPull(pending, BookmarkPullErrorReason.TransferFailed);
     }
   }
 
-  return { pullBookmarks, dispose };
+  return { pullBookmarks, close };
 }
 
 export type BookmarkSync = ReturnType<typeof createBookmarkSync>;

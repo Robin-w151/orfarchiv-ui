@@ -344,7 +344,7 @@ describe('syncSession messages', () => {
     expect(a.messages.filter((message) => message.kind !== 'ping')).toEqual([]);
   });
 
-  it('stops sending and clears presence when disposed', async () => {
+  it('stops sending and clears presence when closed', async () => {
     const hub = createHub();
     const idB = randomId();
     const session = hub.connect(randomId(), keys, 'A');
@@ -352,7 +352,7 @@ describe('syncSession messages', () => {
     hub.connect(idB, keys, 'B');
     await vi.waitFor(() => expect(names(a.peers)).toEqual(['B']));
 
-    session.dispose();
+    session.close();
 
     expect(a.peers).toEqual([]);
     await expect(session.send(idB, 'test', 1)).resolves.toBe(false);

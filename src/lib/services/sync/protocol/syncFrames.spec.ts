@@ -89,8 +89,8 @@ describe('toFrames and reassembly', () => {
     const body = { text: textOfBytes(bytes) };
     const frames = toFrames('test', body);
 
-    expect(new Set(frames.map((frame) => frame.msgId)).size).toBe(1);
-    expect(frames.map((frame) => frame.seq)).toEqual(frames.map((_, index) => index));
+    expect(new Set(frames.map((frame) => frame.messageId)).size).toBe(1);
+    expect(frames.map((frame) => frame.sequence)).toEqual(frames.map((_, index) => index));
     expect(frames.filter((frame) => frame.final)).toEqual([frames.at(-1)]);
 
     const { messages } = reassemble(frames);
@@ -183,14 +183,21 @@ describe('toFrames and reassembly', () => {
   });
 
   it('drops chunks whose body is not valid JSON once assembled', () => {
-    const frame: SyncFrame = { v: 1, kind: 'test', msgId: randomId(), seq: 0, final: true, body: '{' };
+    const frame: SyncFrame = { version: 1, kind: 'test', messageId: randomId(), sequence: 0, final: true, body: '{' };
 
     expect(reassemble([frame]).messages).toEqual([]);
   });
 });
 
 describe('frame encryption', () => {
-  const frame: SyncFrame = { v: 1, kind: 'hello', msgId: randomId(), seq: 0, final: true, body: '{"a":1}' };
+  const frame: SyncFrame = {
+    version: 1,
+    kind: 'Hello',
+    messageId: randomId(),
+    sequence: 0,
+    final: true,
+    body: '{"a":1}',
+  };
 
   it('decrypts a frame with the sender, receiver and room as additional data', async () => {
     const payload = await Effect.runPromise(encodeFrame(keys, frame, PEER_A, PEER_B));
@@ -228,8 +235,8 @@ describe('frame encryption', () => {
 
   it.each([
     ['invalid JSON', '{'],
-    ['an unknown frame version', JSON.stringify({ ...frame, v: 2 })],
-    ['a negative sequence number', JSON.stringify({ ...frame, seq: -1 })],
+    ['an unknown frame version', JSON.stringify({ ...frame, version: 2 })],
+    ['a negative sequence number', JSON.stringify({ ...frame, sequence: -1 })],
     ['an invalid kind', JSON.stringify({ ...frame, kind: 'Hello World' })],
     ['a missing body', JSON.stringify({ ...frame, body: undefined })],
   ])('fails on an authentic frame with %s', async (_label, json) => {

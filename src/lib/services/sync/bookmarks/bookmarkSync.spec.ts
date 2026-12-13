@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { SYNC_PULL_NOTIFICATION_INTERVAL_MS, SYNC_PULL_TIMEOUT_MS } from '#lib/configs/client.ts';
-import { BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
+import { BookmarkPullErrorReason } from '#lib/errors/errors.ts';
 import type { SyncKeys, SyncPeer } from '#lib/models/sync.ts';
 import type { Story } from '#lib/models/story.ts';
 import BookmarksDb from '#lib/stores/persistence/bookmarksDb.ts';
@@ -329,7 +329,7 @@ describe('pullBookmarks', () => {
     await vi.advanceTimersByTimeAsync(SYNC_PULL_TIMEOUT_MS);
     receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
 
-    expect(failureReason(await pull)).toBe(BookmarkPullErrorReasons.timeout);
+    expect(failureReason(await pull)).toBe(BookmarkPullErrorReason.Timeout);
     expect(mergeStories).not.toHaveBeenCalled();
   });
 
@@ -351,7 +351,7 @@ describe('pullBookmarks', () => {
     expect(settled).toBe(false);
 
     await vi.advanceTimersByTimeAsync(1);
-    expect(failureReason(await pull)).toBe(BookmarkPullErrorReasons.timeout);
+    expect(failureReason(await pull)).toBe(BookmarkPullErrorReason.Timeout);
   });
 
   it('fails with PeerLeft when the source leaves mid-transfer', async () => {
@@ -362,7 +362,7 @@ describe('pullBookmarks', () => {
 
     peers.set([]);
 
-    expect(failureReason(await pull)).toBe(BookmarkPullErrorReasons.peerLeft);
+    expect(failureReason(await pull)).toBe(BookmarkPullErrorReason.PeerLeft);
     expect(mergeStories).not.toHaveBeenCalled();
   });
 
@@ -370,7 +370,7 @@ describe('pullBookmarks', () => {
     const { sync, sent } = createRequester();
 
     expect(failureReason(await Effect.runPromiseExit(sync.pullBookmarks(OTHER)))).toBe(
-      BookmarkPullErrorReasons.peerLeft,
+      BookmarkPullErrorReason.PeerLeft,
     );
     expect(sent).toEqual([]);
   });
@@ -380,7 +380,7 @@ describe('pullBookmarks', () => {
     failSends();
 
     expect(failureReason(await Effect.runPromiseExit(sync.pullBookmarks(SOURCE)))).toBe(
-      BookmarkPullErrorReasons.transferFailed,
+      BookmarkPullErrorReason.TransferFailed,
     );
   });
 
@@ -390,7 +390,7 @@ describe('pullBookmarks', () => {
     const requestId = await requestIdOf({ sent });
 
     expect(failureReason(await Effect.runPromiseExit(sync.pullBookmarks(SOURCE)))).toBe(
-      BookmarkPullErrorReasons.transferFailed,
+      BookmarkPullErrorReason.TransferFailed,
     );
 
     receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [] } });
@@ -407,7 +407,7 @@ describe('pullBookmarks', () => {
     receive({ from: SOURCE, kind: SyncFrameKind.SyncResponse, body: { requestId, stories: [story('A')] } });
 
     const exit = await pull;
-    expect(failureReason(exit)).toBe(BookmarkPullErrorReasons.mergeFailed);
+    expect(failureReason(exit)).toBe(BookmarkPullErrorReason.MergeFailed);
   });
 });
 
@@ -556,7 +556,7 @@ describe('bookmark pull over sync sessions', () => {
       clients,
       sessions,
       leave: (index: number) => {
-        sessions[index].dispose();
+        sessions[index].close();
         relayPeers.next(ids.filter((_, other) => other !== index));
       },
       limitFramesTo: (id: string, count: number) => frameLimits.set(id, count),
@@ -630,7 +630,7 @@ describe('bookmark pull over sync sessions', () => {
     await vi.waitFor(() => expect(chunks).toBe(3));
     leave(1);
 
-    expect(failureReason(await pull)).toBe(BookmarkPullErrorReasons.peerLeft);
+    expect(failureReason(await pull)).toBe(BookmarkPullErrorReason.PeerLeft);
     expect(await db.stories.toArray()).toEqual(before);
   });
 });

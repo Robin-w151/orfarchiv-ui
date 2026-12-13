@@ -2,7 +2,7 @@
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { NOTIFICATION_SYNC_TIMEOUT } from '#lib/configs/client.ts';
-  import { BookmarkPullErrorReasons, type BookmarkPullErrorReason } from '#lib/errors/errors.ts';
+  import { BookmarkPullErrorReason } from '#lib/errors/errors.ts';
   import type { SyncPeer } from '#lib/models/sync.ts';
   import bookmarkSync from '#lib/services/sync/bookmarks/bookmarkSyncService.ts';
   import type { BookmarkPullResult } from '#lib/services/sync/bookmarks/bookmarkSync.ts';
@@ -143,11 +143,11 @@
 
   function getPullErrorText(peer: SyncPeer, reason?: BookmarkPullErrorReason): string {
     switch (reason) {
-      case BookmarkPullErrorReasons.timeout:
+      case BookmarkPullErrorReason.Timeout:
         return `${peer.deviceName} hat nicht rechtzeitig geantwortet.`;
-      case BookmarkPullErrorReasons.peerLeft:
+      case BookmarkPullErrorReason.PeerLeft:
         return `${peer.deviceName} ist nicht mehr verbunden.`;
-      case BookmarkPullErrorReasons.mergeFailed:
+      case BookmarkPullErrorReason.MergeFailed:
         return 'Die Lesezeichen konnten nicht gespeichert werden.';
       default:
         return 'Die Übertragung ist fehlgeschlagen.';

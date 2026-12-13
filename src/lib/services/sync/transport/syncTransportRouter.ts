@@ -40,10 +40,11 @@ export function createSyncTransportRouter({
   const knownPeers = new Set<string>();
   const routes = new Map<string, Route>();
   const transports$ = new BehaviorSubject<ReadonlyMap<string, SyncTransportType>>(new Map());
-  const subscription = direct?.events.subscribe(handleEvent);
+  const subscription = direct?.events.subscribe(handleDirectEvent);
   let closed = false;
 
   function isInitiator(remotePeerId: string) {
+    // Both peers compare the same two ids, so exactly one of them sends the WebRTC offer.
     return peerId < remotePeerId;
   }
 
@@ -98,7 +99,7 @@ export function createSyncTransportRouter({
     }
   }
 
-  function handleEvent({ peerId: remotePeerId, type }: WebRtcEvent) {
+  function handleDirectEvent({ peerId: remotePeerId, type }: WebRtcEvent) {
     const route = routes.get(remotePeerId);
     if (closed || !route || route.state === RouteState.Relay) {
       return;
@@ -165,8 +166,8 @@ export function createSyncTransportRouter({
   }
 
   function send(to: string, payload: string) {
-    if (transportOf(to) === SyncTransportType.Direct) {
-      return direct!.send(to, payload);
+    if (direct && transportOf(to) === SyncTransportType.Direct) {
+      return direct.send(to, payload);
     }
     return relay.send(to, payload);
   }

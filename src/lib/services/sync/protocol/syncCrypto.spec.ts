@@ -135,7 +135,7 @@ describe('syncCrypto', () => {
       const payload = getOrThrow(await run(encrypt(deviceA.key, plaintext, additionalData)));
       const error = getFailure(await run(decrypt(deviceB.key, payload, additionalData)));
       expect(error).toBeInstanceOf(SyncDecryptError);
-      expect(error.reason).toBe('authentication-failed');
+      expect(error.reason).toBe('AuthenticationFailed');
     });
   });
 
@@ -182,7 +182,7 @@ describe('syncCrypto', () => {
 
       const error = getFailure(await run(decrypt(key, tampered, additionalData)));
       expect(error).toBeInstanceOf(SyncDecryptError);
-      expect(error.reason).toBe('authentication-failed');
+      expect(error.reason).toBe('AuthenticationFailed');
     });
 
     it('fails with different additional data', async () => {
@@ -191,15 +191,15 @@ describe('syncCrypto', () => {
 
       const error = getFailure(await run(decrypt(key, payload, otherAdditionalData)));
       expect(error).toBeInstanceOf(SyncDecryptError);
-      expect(error.reason).toBe('authentication-failed');
+      expect(error.reason).toBe('AuthenticationFailed');
     });
 
     it.each([
-      ['not base64url!', 'invalid-encoding'],
-      ['abc+def/', 'invalid-encoding'],
-      ['abcde', 'invalid-encoding'],
-      ['', 'too-short'],
-      ['AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBka', 'too-short'],
+      ['not base64url!', 'InvalidEncoding'],
+      ['abc+def/', 'InvalidEncoding'],
+      ['abcde', 'InvalidEncoding'],
+      ['', 'TooShort'],
+      ['AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBka', 'TooShort'],
     ])('fails for malformed payload %j with reason %s', async (payload, reason) => {
       const { key } = await encryptWithSecret();
 

@@ -41,7 +41,7 @@ export interface SyncClientEnvironment {
 }
 
 interface Connection {
-  readonly transport: RelayTransport;
+  readonly relayTransport: RelayTransport;
   readonly router: SyncTransportRouter;
   readonly session: SyncSession;
   readonly subscriptions: Array<Subscription>;
@@ -137,8 +137,9 @@ export function createSyncClient(environment: SyncClientEnvironment) {
       return;
     }
 
-    const secret = settings?.secret;
-    if (!secret) {
+    const current = settings;
+    const secret = current?.secret;
+    if (!current || !secret) {
       disconnect();
       status.set({ type: SyncStatusType.Disabled });
       return;
@@ -153,17 +154,17 @@ export function createSyncClient(environment: SyncClientEnvironment) {
       if (error) {
         status.set({ type: SyncStatusType.Error, code: error });
       } else {
-        connection?.session.setDeviceName(settings?.deviceName ?? '');
+        connection?.session.setDeviceName(current.deviceName);
       }
       return;
     }
 
     disconnect();
     activeSecret = secret;
-    void connect(secret);
+    void connect(secret, current.deviceName);
   }
 
-  async function connect(secret: string) {
+  async function connect(secret: string, deviceName: string) {
     const currentGeneration = ++generation;
     status.set({ type: SyncStatusType.Connecting });
 
@@ -177,26 +178,26 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     }
 
     const peerId = randomId();
-    const transport = createRelayTransport({ url: relayUrl, roomId: keys.roomId, peerId, createWebSocket });
-    const direct = createPeerConnection
+    const relayTransport = createRelayTransport({ url: relayUrl, roomId: keys.roomId, peerId, createWebSocket });
+    const directTransport = createPeerConnection
       ? createWebRtcTransport({
           iceServers,
           createPeerConnection,
           sendSignal: (to, signal) => session.send(to, SyncFrameKind.Signal, signal),
         })
       : undefined;
-    const router = createSyncTransportRouter({ peerId, relay: transport, direct });
+    const router = createSyncTransportRouter({ peerId, relay: relayTransport, direct: directTransport });
     const session = createSyncSession({
       transport: router,
-      relayPeers: transport.onPeers,
+      relayPeers: relayTransport.onPeers,
       keys,
       peerId,
-      deviceName: settings?.deviceName ?? '',
+      deviceName,
     });
-    const current: Connection = { transport, router, session, subscriptions: [] };
+    const current: Connection = { relayTransport, router, session, subscriptions: [] };
     connection = current;
     current.subscriptions.push(
-      transport.onPeers.pipe(take(1)).subscribe(() => {
+      relayTransport.onPeers.pipe(take(1)).subscribe(() => {
         attempt = 0;
         status.set({ type: SyncStatusType.Connected });
       }),
@@ -212,7 +213,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
         }
       }),
       session.activity.subscribe((event) => activity.next(event)),
-      transport.onClose.subscribe((close) => handleClose(current, secret, close)),
+      relayTransport.onClose.subscribe((close) => handleClose(current, secret, close)),
     );
   }
 
@@ -235,7 +236,7 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     teardown(closed);
     connection = undefined;
     closed.router.close();
-    closed.session.dispose();
+    closed.session.close();
 
     error = terminalError(close);
     if (error) {
@@ -247,7 +248,9 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     reconnectTimer = setTimeout(
       () => {
         reconnectTimer = undefined;
-        void connect(secret);
+        if (settings) {
+          void connect(secret, settings.deviceName);
+        }
       },
       getReconnectDelay(attempt++, random),
     );
@@ -269,8 +272,8 @@ export function createSyncClient(environment: SyncClientEnvironment) {
     teardown(current);
     void Promise.race([current.session.sayBye(), delay(SYNC_BYE_TIMEOUT_MS)]).finally(() => {
       current.router.close();
-      current.transport.close();
-      current.session.dispose();
+      current.relayTransport.close();
+      current.session.close();
     });
   }
 

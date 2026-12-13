@@ -299,7 +299,7 @@ describe('syncTransportRouter with a session', () => {
 
     expect(relay.sent).toHaveLength(0);
     expect(direct.sent).toHaveLength(7);
-    session.dispose();
+    session.close();
     router.close();
   });
 
@@ -320,7 +320,7 @@ describe('syncTransportRouter with a session', () => {
 
     expect(relay.sent).toHaveLength(7);
     expect(direct.sent).toHaveLength(0);
-    session.dispose();
+    session.close();
     router.close();
   });
 });
