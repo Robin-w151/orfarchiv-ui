@@ -7,7 +7,6 @@ import { get, writable } from 'svelte/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FakeNetwork } from '#lib/services/peer/testing/fakePeerConnection.ts';
 import { FakeSocket } from '#lib/services/peer/testing/fakeSocket.ts';
-import { getReconnectDelay } from '#lib/services/peer/peerClient.ts';
 import { createSyncClient, sortPeers, type SyncClientEnvironment } from '#lib/services/sync/syncClient.ts';
 import type { PeerMessage } from '#lib/services/peer/protocol/peerFrames.ts';
 
@@ -150,22 +149,16 @@ function waitForClose(socket: FakeSocket) {
   return new Promise<void>((resolve) => socket.addEventListener('close', () => resolve(), { once: true }));
 }
 
+async function waitForSockets(relay: FakeRelay, count: number) {
+  const deadline = Date.now() + 5_000;
+  while (relay.sockets.length < count && Date.now() < deadline) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  expect(relay.sockets).toHaveLength(count);
+}
+
 afterEach(() => {
   vi.useRealTimers();
-});
-
-describe('getReconnectDelay', () => {
-  it.each([
-    [0, 0, 500],
-    [0, 1, 1_000],
-    [1, 0.5, 1_500],
-    [3, 1, 8_000],
-    [5, 1, 30_000],
-    [10, 0, 15_000],
-    [10, 1, 30_000],
-  ])('attempt %i with random %d waits %i ms', (attempt, random, expected) => {
-    expect(getReconnectDelay(attempt, () => random)).toBe(expected);
-  });
 });
 
 describe('syncClient', () => {
@@ -343,16 +336,21 @@ describe('syncClient', () => {
     expect(a.status()).toEqual({ type: 'Connecting' });
     expect(a.peers()).toEqual([]);
 
-    await vi.advanceTimersByTimeAsync(749);
+    await vi.advanceTimersByTimeAsync(999);
     expect(relay.sockets).toHaveLength(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(relay.sockets).toHaveLength(4);
 
-    await vi.advanceTimersByTimeAsync(1_499);
+    await vi.advanceTimersByTimeAsync(999);
     expect(relay.sockets).toHaveLength(4);
-    relay.running = true;
     await vi.advanceTimersByTimeAsync(1);
     expect(relay.sockets).toHaveLength(6);
+
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(relay.sockets).toHaveLength(6);
+    relay.running = true;
+    await vi.advanceTimersByTimeAsync(1);
+    expect(relay.sockets).toHaveLength(8);
 
     await vi.waitFor(() => {
       expect(a.peers()).toEqual(['B']);
@@ -360,6 +358,82 @@ describe('syncClient', () => {
       expect(a.status()).toEqual({ type: 'Connected' });
     });
     releases.forEach((release) => release());
+  });
+
+  it('starts the backoff over after a successful join', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    relay.running = false;
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' });
+    const release = a.client.acquire();
+    await waitForSockets(relay, 1);
+
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(relay.sockets).toHaveLength(3);
+    relay.running = true;
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(relay.sockets).toHaveLength(4);
+    await vi.waitFor(() => expect(a.status()).toEqual({ type: 'Connected' }));
+
+    relay.restart();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(relay.sockets).toHaveLength(5);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(relay.sockets).toHaveLength(6);
+    release();
+  });
+
+  it('caps the retry delay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    relay.running = false;
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' });
+    const release = a.client.acquire();
+    await waitForSockets(relay, 1);
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(relay.sockets).toHaveLength(6);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(relay.sockets).toHaveLength(6);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(relay.sockets).toHaveLength(7);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(relay.sockets).toHaveLength(8);
+    release();
+  });
+
+  it('jitters the retry delay', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    relay.running = false;
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' }, { random: () => 0 });
+    const release = a.client.acquire();
+    await waitForSockets(relay, 1);
+
+    await vi.advanceTimersByTimeAsync(799);
+    expect(relay.sockets).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(relay.sockets).toHaveLength(2);
+    release();
+  });
+
+  it.each([
+    ['the page is hidden', (device: ReturnType<typeof createDevice>) => device.setCondition('visible', false)],
+    ['the device goes offline', (device: ReturnType<typeof createDevice>) => device.setCondition('online', false)],
+    ['sync is disabled', (device: ReturnType<typeof createDevice>) => device.settings.set({ deviceName: 'A' })],
+  ])('cancels a pending reconnect when %s', async (_label, interrupt) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const relay = new FakeRelay();
+    relay.running = false;
+    const a = createDevice(relay, { secret: SECRET, deviceName: 'A' });
+    const release = a.client.acquire();
+    await waitForSockets(relay, 1);
+
+    interrupt(a);
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(relay.sockets).toHaveLength(1);
+    release();
   });
 
   it.each([

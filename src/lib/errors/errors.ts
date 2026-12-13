@@ -1,3 +1,4 @@
+import type { PeerConnectionErrorCode } from '#lib/models/peer.ts';
 import { Data } from 'effect';
 
 // Error Tags
@@ -94,6 +95,9 @@ export class PeerDecryptError extends Data.TaggedError('PeerDecryptError')<{
 }> {}
 export class PeerFrameDecodeError extends Data.TaggedError('PeerFrameDecodeError')<{
   cause?: unknown;
+}> {}
+export class PeerConnectionClosedError extends Data.TaggedError('PeerConnectionClosedError')<{
+  code?: PeerConnectionErrorCode;
 }> {}
 
 // Sync
