@@ -132,7 +132,7 @@ export class SettingsPage {
     return this.syncSection.isVisible();
   }
 
-  async getSectionTitles(): Promise<Array<string>> {
+  getSectionTitles(): Promise<Array<string>> {
     return this.page.locator('main section > header > h2').allTextContents();
   }
 
@@ -189,11 +189,13 @@ export class SettingsPage {
             }
             const moduleSize = Math.floor(canvas.width / qrCode.length);
             context.fillStyle = '#000000';
-            qrCode.forEach((row, y) =>
-              row.forEach(
-                (dark, x) => dark && context.fillRect(x * moduleSize, y * moduleSize, moduleSize, moduleSize),
-              ),
-            );
+            for (const [y, row] of qrCode.entries()) {
+              for (const [x, dark] of row.entries()) {
+                if (dark) {
+                  context.fillRect(x * moduleSize, y * moduleSize, moduleSize, moduleSize);
+                }
+              }
+            }
           };
           draw();
           const interval = setInterval(draw, 100);
@@ -214,7 +216,7 @@ export class SettingsPage {
     }, data);
   }
 
-  async getCameraTrackStates(): Promise<Array<string>> {
+  getCameraTrackStates(): Promise<Array<string>> {
     return this.page.evaluate(() =>
       (window as unknown as FakeCameraWindow).cameraStreams.flatMap((stream) =>
         stream.getTracks().map((track) => track.readyState),
@@ -222,7 +224,7 @@ export class SettingsPage {
     );
   }
 
-  async getCameraConstraints(): Promise<Array<MediaStreamConstraints | undefined>> {
+  getCameraConstraints(): Promise<Array<MediaStreamConstraints | undefined>> {
     return this.page.evaluate(() => (window as unknown as FakeCameraWindow).cameraConstraints);
   }
 
@@ -232,14 +234,14 @@ export class SettingsPage {
     return { size: Number(viewBox.split(' ')[2]), path };
   }
 
-  async getScrollLock(): Promise<{ html: string; body: string }> {
+  getScrollLock(): Promise<{ html: string; body: string }> {
     return this.page.evaluate(() => ({
       html: document.documentElement.style.overflow,
       body: document.body.style.overflow,
     }));
   }
 
-  async getSyncSecret(): Promise<string | undefined> {
+  getSyncSecret(): Promise<string | undefined> {
     return this.page.evaluate(() => JSON.parse(localStorage.getItem('sync') ?? '{}').secret);
   }
 
@@ -250,7 +252,7 @@ export class SettingsPage {
   trackRelaySockets(): Array<WebSocket> {
     const sockets: Array<WebSocket> = [];
     this.page.on('websocket', (socket) => {
-      if (/\/ws$/.test(new URL(socket.url()).pathname)) {
+      if (new URL(socket.url()).pathname.endsWith('/ws')) {
         sockets.push(socket);
       }
     });
@@ -263,7 +265,7 @@ export class SettingsPage {
       (stories) =>
         new Promise<void>((resolve, reject) => {
           const request = indexedDB.open('bookmarks');
-          request.onerror = () => reject(request.error);
+          request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
           request.onsuccess = () => {
             const db = request.result;
             const transaction = db.transaction('stories', 'readwrite');
@@ -274,7 +276,7 @@ export class SettingsPage {
               db.close();
               resolve();
             };
-            transaction.onerror = () => reject(transaction.error);
+            transaction.onerror = () => reject(new Error('Failed to write bookmarks', { cause: transaction.error }));
           };
         }),
       stories,
@@ -287,19 +289,19 @@ export class SettingsPage {
     );
   }
 
-  async getBookmarkIds(): Promise<Array<string>> {
+  getBookmarkIds(): Promise<Array<string>> {
     return this.page.evaluate(
       () =>
         new Promise<Array<string>>((resolve, reject) => {
           const request = indexedDB.open('bookmarks');
-          request.onerror = () => reject(request.error);
+          request.onerror = () => reject(new Error('Failed to open the bookmarks database', { cause: request.error }));
           request.onsuccess = () => {
             const db = request.result;
             const keys = db.transaction('stories').objectStore('stories').getAllKeys();
-            keys.onerror = () => reject(keys.error);
+            keys.onerror = () => reject(new Error('Failed to read bookmark ids', { cause: keys.error }));
             keys.onsuccess = () => {
               db.close();
-              resolve((keys.result as Array<string>).sort());
+              resolve((keys.result as Array<string>).toSorted((a, b) => a.localeCompare(b)));
             };
           };
         }),

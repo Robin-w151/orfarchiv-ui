@@ -93,7 +93,7 @@ export class FakePeerConnection extends EventTarget {
     return channel as unknown as RTCDataChannel;
   }
 
-  async setLocalDescription() {
+  setLocalDescription() {
     const type = this.remoteDescription?.type === 'offer' ? 'answer' : 'offer';
     this.localDescription = { type, sdp: `v=0 ${type} ${this.id} a=candidate:192.168.1.23` };
     setTimeout(() => {
@@ -104,18 +104,21 @@ export class FakePeerConnection extends EventTarget {
       this.dispatchEvent(Object.assign(new Event('icecandidate'), { candidate: { toJSON: () => candidate } }));
       this.dispatchEvent(Object.assign(new Event('icecandidate'), { candidate: null }));
     });
+    return Promise.resolve();
   }
 
-  async setRemoteDescription(description: RTCSessionDescriptionInit) {
+  setRemoteDescription(description: RTCSessionDescriptionInit) {
     this.remoteDescription = description;
+    return Promise.resolve();
   }
 
-  async addIceCandidate(candidate: RTCIceCandidateInit) {
+  addIceCandidate(candidate: RTCIceCandidateInit) {
     if (!this.remoteDescription) {
-      throw new Error('Remote description is missing');
+      return Promise.reject(new Error('Remote description is missing'));
     }
     this.addedCandidates.push(candidate);
     this.network.maybeConnect();
+    return Promise.resolve();
   }
 
   setConnectionState(state: RTCPeerConnectionState) {

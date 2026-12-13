@@ -58,7 +58,7 @@ export async function createQrDecoder(): Promise<QrDecoder> {
   }
 
   const { default: jsQR } = await import('jsqr');
-  return async (image) => jsQR(image.data, image.width, image.height)?.data;
+  return (image) => Promise.resolve(jsQR(image.data, image.width, image.height)?.data);
 }
 
 async function createBarcodeDetector(): Promise<BarcodeDetectorInstance | undefined> {

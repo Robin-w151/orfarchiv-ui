@@ -161,7 +161,7 @@ export function createWebRtcTransport({
 
     function handleSignal({ description, candidate }: SyncSignal) {
       run(async () => {
-        if (description && description.type === (initiator ? 'answer' : 'offer') && !connection.remoteDescription) {
+        if (description?.type === (initiator ? 'answer' : 'offer') && !connection.remoteDescription) {
           await connection.setRemoteDescription(description);
           if (!initiator) {
             await connection.setLocalDescription();
@@ -268,7 +268,7 @@ export function createWebRtcTransport({
       return;
     }
     closed = true;
-    for (const link of [...links.values()]) {
+    for (const link of links.values()) {
       link.close();
     }
     onFrame.complete();

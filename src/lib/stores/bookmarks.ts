@@ -106,8 +106,8 @@ function setIsNotViewed(story: Story): void {
   db?.stories.where('id').equals(story.id).modify({ isViewed: 0 });
 }
 
-async function mergeFromRemote(stories: ReadonlyArray<Story>): Promise<BookmarkMergeResult> {
-  return db ? mergeBookmarks(db, stories) : { added: 0, markedViewed: 0 };
+function mergeFromRemote(stories: ReadonlyArray<Story>): Promise<BookmarkMergeResult> {
+  return db ? mergeBookmarks(db, stories) : Promise.resolve({ added: 0, markedViewed: 0 });
 }
 
 function setTextFilter(textFilter: string): void {

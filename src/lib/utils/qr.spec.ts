@@ -52,8 +52,8 @@ describe('createQrDecoder', () => {
     const decode = await createQrDecoder();
     const width = 64;
 
-    expect(await decode({ data: new Uint8ClampedArray(width * width * 4).fill(255), width, height: width })).toBe(
-      undefined,
-    );
+    expect(
+      await decode({ data: new Uint8ClampedArray(width * width * 4).fill(255), width, height: width }),
+    ).toBeUndefined();
   });
 });
