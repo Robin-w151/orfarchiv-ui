@@ -5,23 +5,14 @@ import {
 } from '#lib/configs/client.ts';
 import { BookmarkPullError, BookmarkPullErrorReason } from '#lib/errors/errors.ts';
 import { Story } from '#lib/models/story.ts';
-import type BookmarksDb from '#lib/stores/persistence/bookmarksDb.ts';
+import type { SyncPeer } from '#lib/models/sync.ts';
+import type { BookmarkMergeResult } from '#lib/stores/bookmarks.ts';
 import { Effect, Option, Schema } from 'effect';
 import { filter, type Subscription } from 'rxjs';
 import { get } from 'svelte/store';
 import type { SyncClient } from '#lib/services/sync/syncClient.ts';
 import { randomId } from '#lib/services/sync/protocol/syncCrypto.ts';
 import { SyncFrameKind, type SyncMessage } from '#lib/services/sync/protocol/syncFrames.ts';
-
-export interface BookmarkMergePlan {
-  readonly toAdd: Array<Story>;
-  readonly toMarkViewed: Array<string>;
-}
-
-export interface BookmarkMergeResult {
-  readonly added: number;
-  readonly markedViewed: number;
-}
 
 export interface BookmarkPullResult extends BookmarkMergeResult {
   readonly skippedInvalid: number;
@@ -41,7 +32,7 @@ interface PendingPull {
   readonly peerId: string;
   readonly requestId: string;
   readonly resolve: (stories: ReadonlyArray<unknown>) => void;
-  readonly reject: (reason: BookmarkPullErrorReason) => void;
+  readonly reject: (error: BookmarkPullError) => void;
   timer?: ReturnType<typeof setTimeout>;
   subscriptions: Array<Subscription | (() => void)>;
 }
@@ -53,53 +44,10 @@ const isSyncRequestBody = Schema.is(SyncRequestBody);
 const isSyncResponseBody = Schema.is(SyncResponseBody);
 const decodeStory = Schema.decodeUnknownOption(Story);
 
-export function planBookmarkMerge(local: ReadonlyArray<Story>, remote: ReadonlyArray<Story>): BookmarkMergePlan {
-  const localById = new Map(local.map((story) => [story.id, story]));
-  const toAdd = new Map<string, Story>();
-  const toMarkViewed = new Set<string>();
-
-  for (const story of remote) {
-    const existing = localById.get(story.id);
-    if (!existing) {
-      const planned = toAdd.get(story.id);
-      if (!planned) {
-        toAdd.set(story.id, { ...story, isBookmarked: 1, isViewed: story.isViewed === 1 ? 1 : 0 });
-      } else if (story.isViewed === 1) {
-        toAdd.set(story.id, { ...planned, isViewed: 1 });
-      }
-    } else if (story.isViewed === 1 && existing.isViewed !== 1) {
-      toMarkViewed.add(story.id);
-    }
-  }
-
-  return { toAdd: [...toAdd.values()], toMarkViewed: [...toMarkViewed] };
-}
-
-export function mergeBookmarks(db: BookmarksDb, remote: ReadonlyArray<Story>) {
-  return db.transaction('rw', db.stories, async (): Promise<BookmarkMergeResult> => {
-    const { toAdd, toMarkViewed } = planBookmarkMerge(await db.stories.toArray(), remote);
-    if (toAdd.length > 0) {
-      await db.stories.bulkAdd(toAdd);
-    }
-    if (toMarkViewed.length > 0) {
-      await db.stories.where('id').anyOf(toMarkViewed).modify({ isViewed: 1 });
-    }
-    return { added: toAdd.length, markedViewed: toMarkViewed.length };
-  });
-}
-
 export function decodeStories(items: ReadonlyArray<unknown>) {
-  const stories: Array<Story> = [];
-  let skippedInvalid = 0;
-  for (const item of items) {
-    const story = decodeStory(item);
-    if (Option.isSome(story)) {
-      stories.push(story.value);
-    } else {
-      skippedInvalid++;
-    }
-  }
-  return { stories, skippedInvalid };
+  const decoded = items.map((item) => Option.getOrUndefined(decodeStory(item)));
+  const stories = decoded.filter((story) => story !== undefined);
+  return { stories, skippedInvalid: decoded.length - stories.length };
 }
 
 export function createBookmarkSync({
@@ -125,6 +73,10 @@ export function createBookmarkSync({
 
   function deviceNameOf(peerId: string) {
     return get(client.peers).find((peer) => peer.peerId === peerId)?.deviceName;
+  }
+
+  function isPeerOnline(peerId: string, peers: ReadonlyArray<SyncPeer> = get(client.peers)) {
+    return peers.some((peer) => peer.peerId === peerId);
   }
 
   async function respond({ from, body }: SyncMessage) {
@@ -154,7 +106,7 @@ export function createBookmarkSync({
   }
 
   function handleResponse({ from, body }: SyncMessage) {
-    if (!pending || pending.peerId !== from || !isSyncResponseBody(body) || body.requestId !== pending.requestId) {
+    if (pending?.peerId !== from || !isSyncResponseBody(body) || body.requestId !== pending.requestId) {
       return;
     }
     const { resolve } = pending;
@@ -182,17 +134,17 @@ export function createBookmarkSync({
       return;
     }
     finishPull();
-    current.reject(reason);
+    current.reject(new BookmarkPullError({ reason }));
   }
 
   function requestStories(peerId: string) {
     return new Promise<ReadonlyArray<unknown>>((resolve, reject) => {
       if (pending) {
-        reject(BookmarkPullErrorReason.TransferFailed);
+        reject(new BookmarkPullError({ reason: BookmarkPullErrorReason.TransferFailed }));
         return;
       }
-      if (deviceNameOf(peerId) === undefined) {
-        reject(BookmarkPullErrorReason.PeerLeft);
+      if (!isPeerOnline(peerId)) {
+        reject(new BookmarkPullError({ reason: BookmarkPullErrorReason.PeerLeft }));
         return;
       }
 
@@ -214,7 +166,7 @@ export function createBookmarkSync({
             }
           }),
         client.peers.subscribe((peers) => {
-          if (!peers.some((peer) => peer.peerId === peerId)) {
+          if (!isPeerOnline(peerId, peers)) {
             failPull(current, BookmarkPullErrorReason.PeerLeft);
           }
         }),
@@ -235,7 +187,10 @@ export function createBookmarkSync({
     return Effect.gen(function* () {
       const items = yield* Effect.tryPromise({
         try: () => requestStories(peerId),
-        catch: (reason) => new BookmarkPullError({ reason: reason as BookmarkPullErrorReason }),
+        catch: (error) =>
+          error instanceof BookmarkPullError
+            ? error
+            : new BookmarkPullError({ reason: BookmarkPullErrorReason.TransferFailed, cause: error }),
       });
       const { stories, skippedInvalid } = decodeStories(items);
       const result = yield* Effect.tryPromise({
