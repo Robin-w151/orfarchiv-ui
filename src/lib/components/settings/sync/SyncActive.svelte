@@ -1,6 +1,5 @@
 <script lang="ts">
   import Item from '#lib/components/shared/content/Item.svelte';
-  import Button from '#lib/components/shared/controls/Button.svelte';
   import Input from '#lib/components/shared/controls/Input.svelte';
   import Label from '#lib/components/shared/controls/Label.svelte';
   import { SYNC_DEVICE_NAME_MAX_LENGTH } from '#lib/configs/client.ts';
@@ -8,8 +7,7 @@
   import type { PeerConnectionStatus } from '#lib/models/peer.ts';
   import { tick } from 'svelte';
   import SyncDevices from './SyncDevices.svelte';
-  import SyncPairing from './SyncPairing.svelte';
-  import { syncButtonClass, syncButtonGridClass } from './syncStyles.ts';
+  import SyncOptions from './SyncOptions.svelte';
 
   interface Props {
     secret: string;
@@ -21,6 +19,7 @@
     canScanQrCode?: boolean;
     onDeviceNameChange?: (name: string) => void;
     onPull?: (peer: SyncPeer) => void;
+    onJoinSecret?: (value: string) => void;
     onRenewSecret?: () => void;
     onEndSync?: () => void;
     onScanQrCode?: () => void;
@@ -36,6 +35,7 @@
     canScanQrCode = false,
     onDeviceNameChange,
     onPull,
+    onJoinSecret,
     onRenewSecret,
     onEndSync,
     onScanQrCode,
@@ -44,13 +44,6 @@
   let deviceName = $derived(storedDeviceName);
 
   const hintClass = 'text-sm text-gray-600 dark:text-gray-400';
-  const dangerButtonClass = [
-    'flex justify-center gap-1',
-    'px-3 py-2 w-full',
-    'text-white bg-red-700 hover:bg-red-600',
-    'rounded-md hover:shadow-lg focus:shadow-lg transition',
-    'focus:outline-(length:--oa-outline-width) outline-offset-2 outline-(--oa-outline-color-light)',
-  ];
 
   async function commitDeviceName(): Promise<void> {
     if (deviceName !== storedDeviceName) {
@@ -84,16 +77,8 @@
   </Label>
 </Item>
 <SyncDevices {status} {peers} {pullingPeerId} {onPull} />
+<SyncOptions {secret} link={link ?? ''} {canScanQrCode} {onScanQrCode} {onJoinSecret} {onRenewSecret} {onEndSync} />
 <Item>
-  <SyncPairing {secret} link={link ?? ''} {canScanQrCode} {onScanQrCode} />
-</Item>
-<Item>
-  <h3>Schlüssel verwalten</h3>
-  <div class={syncButtonGridClass}>
-    <Button class={syncButtonClass} onclick={() => onRenewSecret?.()}>Neuen Schlüssel erstellen</Button>
-    <Button class={dangerButtonClass} customStyle onclick={() => onEndSync?.()}>Synchronisierung beenden</Button>
-  </div>
-</Item>
-<Item>
+  <p class={hintClass}>Auf iPhone/iPad die installierte App verwenden: Link öffnet sonst Safari.</p>
   <p class={hintClass}>Der Server sieht nur verschlüsselte Daten, IP-Adressen und Zeitpunkte.</p>
 </Item>

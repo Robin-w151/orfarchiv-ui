@@ -15,6 +15,7 @@
     canScanQrCode?: boolean;
     onCreateSecret?: () => void;
     onJoinSecret?: (value: string) => void;
+    onSwitchSecret?: (value: string) => void;
     onDeviceNameChange?: (name: string) => void;
     onPull?: (peer: SyncPeer) => void;
     onRenewSecret?: () => void;
@@ -31,6 +32,7 @@
     canScanQrCode = false,
     onCreateSecret,
     onJoinSecret,
+    onSwitchSecret,
     onDeviceNameChange,
     onPull,
     onRenewSecret,
@@ -52,6 +54,7 @@
         {canScanQrCode}
         {onDeviceNameChange}
         {onPull}
+        onJoinSecret={onSwitchSecret}
         {onRenewSecret}
         {onEndSync}
         {onScanQrCode}

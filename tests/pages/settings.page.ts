@@ -68,19 +68,43 @@ export class SettingsPage {
   }
 
   get syncSecretInput(): Locator {
-    return this.getListSectionInput(SYNC_SECTION_TITLE, 'Vorhandener Schlüssel');
+    return this.page.locator('label', { has: this.page.locator('text="Vorhandener Schlüssel"') });
   }
 
   get syncConnectButton(): Locator {
-    return this.syncSection.getByRole('button', { name: 'Verbinden', exact: true });
+    return this.page.getByRole('button', { name: 'Verbinden', exact: true });
+  }
+
+  get syncOptionsButton(): Locator {
+    return this.syncSection.getByRole('button', { name: 'Synchronisierungsoptionen' });
+  }
+
+  get syncOptionsPopover(): Locator {
+    return this.page.locator('div[data-testid="popover"]');
   }
 
   get syncShareLinkButton(): Locator {
-    return this.syncSection.getByRole('button', { name: 'Link teilen' });
+    return this.syncOptionsPopover.getByRole('button', { name: 'Link teilen' });
   }
 
-  get syncShowQrCodeButton(): Locator {
-    return this.syncSection.getByRole('button', { name: 'QR-Code anzeigen' });
+  get syncCopyLinkButton(): Locator {
+    return this.syncOptionsPopover.getByRole('button', { name: 'Link kopieren' });
+  }
+
+  get syncConnectDeviceButton(): Locator {
+    return this.syncOptionsPopover.getByRole('button', { name: 'Gerät verbinden' });
+  }
+
+  get syncOptionsScanQrCodeButton(): Locator {
+    return this.syncOptionsPopover.getByRole('button', { name: 'QR-Code scannen' });
+  }
+
+  get syncEnterSecretButton(): Locator {
+    return this.syncOptionsPopover.getByRole('button', { name: 'Anderen Schlüssel eingeben' });
+  }
+
+  get syncRenewSecretButton(): Locator {
+    return this.syncOptionsPopover.getByRole('button', { name: 'Neuen Schlüssel erstellen' });
   }
 
   get syncScanQrCodeButton(): Locator {
@@ -92,7 +116,7 @@ export class SettingsPage {
   }
 
   get syncEndButton(): Locator {
-    return this.syncSection.getByRole('button', { name: 'Synchronisierung beenden' });
+    return this.syncOptionsPopover.getByRole('button', { name: 'Synchronisierung beenden' });
   }
 
   get syncPullButtons(): Locator {
@@ -100,7 +124,7 @@ export class SettingsPage {
   }
 
   get dialog(): Locator {
-    return this.page.getByRole('dialog');
+    return this.page.locator('dialog');
   }
 
   getDialog(label: string): Locator {
@@ -142,6 +166,11 @@ export class SettingsPage {
 
   getNotification(title: string): Locator {
     return this.page.locator('strong', { hasText: title }).locator('..');
+  }
+
+  async openSyncOptions(): Promise<void> {
+    await this.syncOptionsButton.click();
+    await this.syncOptionsPopover.waitFor();
   }
 
   async setSyncDeviceName(name: string): Promise<void> {

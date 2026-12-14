@@ -1,25 +1,58 @@
 <script lang="ts">
   import Modal from '#lib/components/shared/content/Modal.svelte';
+  import Button from '#lib/components/shared/controls/Button.svelte';
+  import { NOTIFICATION_COPY_LINK_TIMEOUT } from '#lib/configs/client.ts';
+  import notifications from '#lib/stores/notifications.ts';
+  import { logger } from '#lib/utils/logger.ts';
   import { createQrCode } from '#lib/utils/qr.ts';
+  import { ClipboardDocument } from '@steeze-ui/heroicons';
+  import { Icon } from '@steeze-ui/svelte-icon';
 
   interface Props {
     link: string;
+    secret: string;
     onClose?: () => void;
   }
 
-  let { link, onClose }: Props = $props();
+  let { link, secret, onClose }: Props = $props();
 
   const qrCode = $derived(createQrCode(link));
 
+  const title = 'Gerät verbinden';
   const modalClass = 'w-full sm:w-lg';
   const contentClass = 'flex flex-col items-center gap-4 text-gray-800 dark:text-gray-300';
   const headerClass = 'text-xl';
   const qrClass = 'size-64 sm:size-80 rounded-md';
+  const dividerClass = 'flex items-center gap-3 w-full text-sm text-gray-600 dark:text-gray-400';
+  const dividerLineClass = 'flex-1 h-0.5 bg-gray-200 dark:bg-gray-700';
+  const secretWrapperClass = 'flex flex-col gap-1 w-full';
+  const secretClass = [
+    'flex items-center flex-1 min-w-0 min-h-10',
+    'px-3 py-2',
+    'font-mono text-sm break-all',
+    'bg-gray-100 dark:bg-gray-800 rounded-md',
+  ];
+
+  async function handleCopySecretClick() {
+    try {
+      await navigator.clipboard.writeText(secret);
+      notifications.notify('Schlüssel kopiert', 'Der Schlüssel wurde in die Zwischenablage kopiert.', {
+        forceAppNotification: true,
+        timeoutInMs: NOTIFICATION_COPY_LINK_TIMEOUT,
+      });
+    } catch (error) {
+      logger.warn(error);
+      notifications.notify('Kopieren fehlgeschlagen', 'Die Zwischenablage ist nicht verfügbar.', {
+        forceAppNotification: true,
+        timeoutInMs: NOTIFICATION_COPY_LINK_TIMEOUT,
+      });
+    }
+  }
 </script>
 
-<Modal class={modalClass} label="QR-Code" {onClose}>
+<Modal class={modalClass} label={title} {onClose}>
   <div class={contentClass}>
-    <h2 class={headerClass}>QR-Code</h2>
+    <h2 class={headerClass}>{title}</h2>
     <svg
       class={qrClass}
       viewBox="0 0 {qrCode.size} {qrCode.size}"
@@ -32,5 +65,19 @@
       <path d={qrCode.path} fill="#000000" />
     </svg>
     <p>Mit dem anderen Gerät scannen</p>
+    <div class={dividerClass}>
+      <span class={dividerLineClass}></span>
+      <span>oder</span>
+      <span class={dividerLineClass}></span>
+    </div>
+    <div class={secretWrapperClass}>
+      <span>Schlüssel manuell eingeben</span>
+      <div class="flex items-center gap-2">
+        <code class={secretClass} data-testid="sync-secret">{secret}</code>
+        <Button btnType="secondary" iconOnly title="Schlüssel kopieren" onclick={handleCopySecretClick}>
+          <Icon src={ClipboardDocument} theme="outlined" class="size-6" />
+        </Button>
+      </div>
+    </div>
   </div>
 </Modal>
