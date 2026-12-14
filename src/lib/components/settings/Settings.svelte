@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PUBLIC_APP_MODE } from '$app/env/public';
+  import { PUBLIC_APP_MODE, PUBLIC_SYNC_RELAY_URL } from '$app/env/public';
   import Appearance from '#lib/components/settings/appearance/Appearance.svelte';
   import Content from '#lib/components/shared/content/Content.svelte';
   import { getAudioStore } from '#lib/stores/runes/audio.svelte.ts';
@@ -10,6 +10,7 @@
   import General from './general/General.svelte';
   import Info from './info/Info.svelte';
   import Sources from './sources/Sources.svelte';
+  import Sync from './sync/Sync.svelte';
 
   const audioStore = getAudioStore();
 
@@ -27,14 +28,17 @@
     <div class={columnClass}>
       <General />
       <Appearance />
+      {#if PUBLIC_SYNC_RELAY_URL}
+        <Sync />
+      {/if}
       {#if audioStore.isAvailable}
         <Audio />
       {/if}
       <AI />
-      <Info />
     </div>
     <div class={columnClass}>
       <Sources />
+      <Info />
       {#if PUBLIC_APP_MODE === 'dev'}
         <Developer />
       {/if}

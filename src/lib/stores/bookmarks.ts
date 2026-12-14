@@ -5,6 +5,16 @@ import { liveQuery } from 'dexie';
 import { writable, type Readable } from 'svelte/store';
 import BookmarksDb from './persistence/bookmarksDb';
 
+export interface BookmarkMergePlan {
+  readonly toAdd: Array<Story>;
+  readonly toMarkViewed: Array<string>;
+}
+
+export interface BookmarkMergeResult {
+  readonly added: number;
+  readonly markedViewed: number;
+}
+
 export interface BookmarksStore extends Readable<Bookmarks>, Partial<Bookmarks> {
   add: (story: Story) => void;
   remove: (story: Story) => void;
@@ -12,8 +22,44 @@ export interface BookmarksStore extends Readable<Bookmarks>, Partial<Bookmarks> 
   removeAllViewed: () => void;
   setIsViewed: (story: Story) => void;
   setIsNotViewed: (story: Story) => void;
+  mergeFromRemote: (stories: ReadonlyArray<Story>) => Promise<BookmarkMergeResult>;
   setTextFilter: (textFilter: string) => void;
   resetAllFilters: () => void;
+}
+
+export function planBookmarkMerge(local: ReadonlyArray<Story>, remote: ReadonlyArray<Story>): BookmarkMergePlan {
+  const localById = new Map(local.map((story) => [story.id, story]));
+  const toAdd = new Map<string, Story>();
+  const toMarkViewed = new Set<string>();
+
+  for (const story of remote) {
+    const existing = localById.get(story.id);
+    if (!existing) {
+      const planned = toAdd.get(story.id);
+      if (!planned) {
+        toAdd.set(story.id, { ...story, isBookmarked: 1, isViewed: story.isViewed === 1 ? 1 : 0 });
+      } else if (story.isViewed === 1) {
+        toAdd.set(story.id, { ...planned, isViewed: 1 });
+      }
+    } else if (story.isViewed === 1 && existing.isViewed !== 1) {
+      toMarkViewed.add(story.id);
+    }
+  }
+
+  return { toAdd: [...toAdd.values()], toMarkViewed: [...toMarkViewed] };
+}
+
+export function mergeBookmarks(db: BookmarksDb, remote: ReadonlyArray<Story>) {
+  return db.transaction('rw', db.stories, async (): Promise<BookmarkMergeResult> => {
+    const { toAdd, toMarkViewed } = planBookmarkMerge(await db.stories.toArray(), remote);
+    if (toAdd.length > 0) {
+      await db.stories.bulkAdd(toAdd);
+    }
+    if (toMarkViewed.length > 0) {
+      await db.stories.where('id').anyOf(toMarkViewed).modify({ isViewed: 1 });
+    }
+    return { added: toAdd.length, markedViewed: toMarkViewed.length };
+  });
 }
 
 let db: BookmarksDb | null = null;
@@ -60,6 +106,10 @@ function setIsNotViewed(story: Story): void {
   db?.stories.where('id').equals(story.id).modify({ isViewed: 0 });
 }
 
+function mergeFromRemote(stories: ReadonlyArray<Story>): Promise<BookmarkMergeResult> {
+  return db ? mergeBookmarks(db, stories) : Promise.resolve({ added: 0, markedViewed: 0 });
+}
+
 function setTextFilter(textFilter: string): void {
   update((bookmarks) => ({ ...bookmarks, textFilter, filteredStories: filterStories(textFilter, bookmarks.stories) }));
 }
@@ -97,6 +147,7 @@ export default {
   removeAllViewed,
   setIsViewed,
   setIsNotViewed,
+  mergeFromRemote,
   setTextFilter,
   resetAllFilters,
 } as BookmarksStore;

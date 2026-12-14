@@ -14,6 +14,7 @@
     round?: boolean;
     disabled?: boolean;
     title?: string;
+    ariaLabel?: string;
     ariaCurrent?: boolean;
     class?: string | Array<string>;
     customStyle?: boolean;
@@ -30,6 +31,7 @@
     round = false,
     disabled = undefined,
     title = undefined,
+    ariaLabel = undefined,
     ariaCurrent = undefined,
     class: clazz = undefined,
     customStyle = false,
@@ -59,7 +61,7 @@
   {type}
   {disabled}
   {title}
-  aria-label={iconOnly ? title : undefined}
+  aria-label={ariaLabel ?? (iconOnly ? title : undefined)}
   aria-current={ariaCurrent ? 'true' : undefined}
   {onclick}
   {onkeydown}

@@ -1,6 +1,23 @@
 import { isUrl } from '#lib/models/checks.ts';
 import { defineEnvVars } from '@sveltejs/kit/env';
-import { Schema } from 'effect';
+import { Schema, SchemaTransformation } from 'effect';
+
+const isWebSocketUrl = Schema.makeFilter<string>(
+  (value) => (/^wss?:\/\//.test(value) && URL.canParse(value)) || 'must be a ws:// or wss:// URL',
+);
+
+const isStunUrl = Schema.makeFilter<string>(
+  (value) => (/^stuns?:/.test(value) && URL.canParse(value)) || 'must be a stun: or stuns: URL',
+);
+
+function optionalNonEmptyString(check: typeof isWebSocketUrl) {
+  return Schema.UndefinedOr(Schema.String).pipe(
+    Schema.decodeTo(
+      Schema.UndefinedOr(Schema.String.check(check)),
+      SchemaTransformation.transform({ decode: (value) => value || undefined, encode: (value) => value }),
+    ),
+  );
+}
 
 export const variables = defineEnvVars({
   ORFARCHIV_DB_URL: {
@@ -46,5 +63,18 @@ export const variables = defineEnvVars({
     static: true,
     public: true,
     schema: Schema.toStandardSchemaV1(Schema.Literals(['true', 'false'])),
+  },
+  PUBLIC_SYNC_RELAY_URL: {
+    description:
+      'WebSocket URL of the bookmark sync relay, e.g. "wss://relay.orfarchiv.news/ws". Sync is hidden if unset',
+    static: true,
+    public: true,
+    schema: Schema.toStandardSchemaV1(optionalNonEmptyString(isWebSocketUrl)),
+  },
+  PUBLIC_SYNC_STUN_URL: {
+    description: 'STUN server URL for direct sync connections, e.g. "stun:relay.orfarchiv.news:3478"',
+    static: true,
+    public: true,
+    schema: Schema.toStandardSchemaV1(optionalNonEmptyString(isStunUrl)),
   },
 });

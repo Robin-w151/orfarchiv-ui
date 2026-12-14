@@ -9,6 +9,7 @@ export const BOOKMARKS_STORE_NAME = 'bookmarks';
 // LocalStorage
 export const SETTINGS_STORE_NAME = 'settings';
 export const STYLES_STORE_NAME = 'styles';
+export const SYNC_STORE_NAME = 'sync';
 
 // DateTime
 export const DATETIME_FORMAT = 'dd.MM.yyyy, HH:mm';
@@ -26,6 +27,7 @@ export const NOTIFICATION_CLOSE = 'NOTIFICATION_CLOSE';
 // Notification Timeouts
 export const NOTIFICATION_BOOKMARK_TIMEOUT = 5_000;
 export const NOTIFICATION_COPY_LINK_TIMEOUT = 5_000;
+export const NOTIFICATION_SYNC_TIMEOUT = 5_000;
 
 // News
 export const NEWS_CHECK_UPDATES_INITIAL_INTERVAL_IN_MS = 7_200_000;
@@ -44,6 +46,27 @@ export const PAN_DISTANCE = 50;
 
 // StoryAiSummary
 export const STORY_SUMMARY_EXTENDED_WORD_LIMIT = 600;
+
+// Peer
+export const PEER_FRAME_VERSION = 1;
+export const PEER_PROTOCOL_VERSION = 1;
+export const PEER_CHUNK_BYTES = 16_384;
+export const PEER_REASSEMBLY_TIMEOUT_MS = 30_000;
+export const PEER_REASSEMBLY_MAX_BYTES_PER_PEER = 5 * 1024 * 1024;
+export const PEER_RECONNECT_MIN_DELAY_MS = 1_000;
+export const PEER_RECONNECT_MAX_DELAY_MS = 30_000;
+export const PEER_RELAY_SEND_RATE_PER_SECOND = 40;
+export const PEER_BYE_TIMEOUT_MS = 250;
+export const PEER_WEBRTC_CONNECT_TIMEOUT_MS = 5_000;
+export const PEER_WEBRTC_DISCONNECT_GRACE_MS = 3_000;
+export const PEER_DATACHANNEL_BUFFER_HIGH_BYTES = 1024 * 1024;
+
+// Sync
+export const SYNC_PEER_NAMESPACE = 'orfarchiv-sync';
+export const SYNC_DEVICE_NAME_MAX_LENGTH = 40;
+export const SYNC_DEVICE_NAME_FALLBACK = 'Gerät';
+export const SYNC_PULL_TIMEOUT_MS = 20_000;
+export const SYNC_PULL_NOTIFICATION_INTERVAL_MS = 10_000;
 
 // AI
 export const AI_MODEL_DEFAULT = 'gemini-3.5-flash-lite' satisfies AiModel;

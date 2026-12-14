@@ -1,5 +1,6 @@
 <script lang="ts">
   import { focusTrap } from '#lib/utils/focusTrap.ts';
+  import { lockScroll } from '#lib/utils/scrollLock.ts';
   import { scaleFade } from '#lib/utils/transitions.ts';
   import { XMark } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
@@ -20,7 +21,6 @@
   let dialogRef = $state<HTMLDialogElement | undefined>(undefined);
   let modalInitialized = false;
   let modalDestroyStarted = $state(false);
-  let oldOverflowValue: string | undefined;
   let oldActiveElement: Element | null;
 
   const combinedModalClass = $derived([
@@ -46,14 +46,13 @@
     }
     modalInitialized = true;
 
-    oldOverflowValue = document.documentElement.style.overflow;
-    document.documentElement.style.overflow = 'hidden';
+    const unlockScroll = lockScroll();
     oldActiveElement = document.activeElement;
 
     dialogRef?.showModal();
 
     return () => {
-      document.documentElement.style.overflow = oldOverflowValue ?? '';
+      unlockScroll();
 
       if (oldActiveElement && 'focus' in oldActiveElement && typeof oldActiveElement.focus === 'function') {
         oldActiveElement.focus();

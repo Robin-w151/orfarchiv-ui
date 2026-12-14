@@ -8,7 +8,7 @@ import dotenv from 'dotenv-flow';
 import { execSync } from 'node:child_process';
 import Sonda from 'sonda/sveltekit';
 import { defineConfig } from 'vite';
-import cspConfig from './csp-config.js';
+import { createCspConfig } from './csp-config.js';
 import manifest from './src/assets/manifest.ts';
 
 dotenv.config({ silent: true });
@@ -17,7 +17,7 @@ const useAdapterNode = process.env.USE_ADAPTER_NODE === 'true';
 const isCspDisabled = process.env.DISABLE_CSP === 'true';
 
 const adapter = useAdapterNode ? adapterNode() : adapterVercel();
-const csp = (isCspDisabled ? undefined : cspConfig) as Config['csp'];
+const csp = (isCspDisabled ? undefined : createCspConfig(process.env)) as Config['csp'];
 
 export default defineConfig({
   define: {

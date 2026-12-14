@@ -15,3 +15,11 @@ export function isCloseWatcherAvailable(): boolean {
 export function isViewTransitionAvailable(): boolean {
   return browser && 'startViewTransition' in document;
 }
+
+export function isWebShareAvailable(data: ShareData): boolean {
+  return browser && !!navigator.share && (navigator.canShare?.(data) ?? true);
+}
+
+export function isClipboardAvailable(): boolean {
+  return browser && !!navigator.clipboard?.writeText;
+}
