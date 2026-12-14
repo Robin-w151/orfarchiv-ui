@@ -102,6 +102,18 @@ test.describe('Sync', () => {
     await expect(settingsPage.syncSection.getByRole('alert')).toBeHidden();
   });
 
+  test('keeps the entered secret when the form is hidden and shown again', async ({ settingsPage }) => {
+    const secret = randomUUID();
+
+    await settingsPage.syncJoinSecretButton.click();
+    await settingsPage.syncSecretInput.fill(secret);
+    await settingsPage.syncJoinSecretButton.click();
+    await expect(settingsPage.syncSecretInput).toBeHidden();
+    await settingsPage.syncJoinSecretButton.click();
+
+    await expect(settingsPage.syncSecretInput).toHaveValue(secret);
+  });
+
   test('joins with a valid manual secret', async ({ settingsPage }) => {
     const secret = randomUUID();
 
@@ -111,6 +123,21 @@ test.describe('Sync', () => {
 
     await expect(settingsPage.syncDeviceNameInput).toBeVisible();
     expect(await settingsPage.getSyncSecret()).toBe(secret);
+  });
+
+  test('copies the secret inside the connect dialog', async ({ settingsPage }) => {
+    const getClipboardText = await settingsPage.mockClipboard();
+    const secret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncConnectDeviceButton.click();
+    const dialog = settingsPage.getDialog('Gerät verbinden');
+    await dialog.getByRole('button', { name: 'Schlüssel kopieren' }).click();
+
+    await expect(dialog.getByRole('status')).toHaveText('Schlüssel kopiert');
+    expect(await getClipboardText()).toBe(secret);
   });
 
   test('copies the sync link to the clipboard', async ({ page, settingsPage }) => {

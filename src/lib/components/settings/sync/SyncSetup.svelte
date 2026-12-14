@@ -16,6 +16,7 @@
   let { canScanQrCode = false, onCreateSecret, onJoinSecret, onScanQrCode }: Props = $props();
 
   let showJoinForm = $state(false);
+  let joinSecretValue = $state('');
 
   function handleCreateClick(): void {
     onCreateSecret?.();
@@ -47,6 +48,6 @@
 </Item>
 {#if showJoinForm}
   <Item>
-    <SyncJoinForm onSubmit={handleJoinSubmit} />
+    <SyncJoinForm bind:secretValue={joinSecretValue} onSubmit={handleJoinSubmit} />
   </Item>
 {/if}

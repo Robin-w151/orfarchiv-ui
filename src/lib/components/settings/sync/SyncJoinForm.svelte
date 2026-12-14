@@ -6,12 +6,12 @@
 
   interface Props {
     alignSubmitEnd?: boolean;
+    secretValue?: string;
     onSubmit?: (value: string) => void;
   }
 
-  let { alignSubmitEnd = false, onSubmit }: Props = $props();
+  let { alignSubmitEnd = false, secretValue = $bindable(''), onSubmit }: Props = $props();
 
-  let secretValue = $state('');
   let isInvalid = $state(false);
   let checkedValue: string | undefined;
 

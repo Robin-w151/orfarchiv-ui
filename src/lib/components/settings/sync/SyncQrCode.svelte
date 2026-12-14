@@ -2,11 +2,11 @@
   import Modal from '#lib/components/shared/content/Modal.svelte';
   import Button from '#lib/components/shared/controls/Button.svelte';
   import { NOTIFICATION_COPY_LINK_TIMEOUT } from '#lib/configs/client.ts';
-  import notifications from '#lib/stores/notifications.ts';
   import { logger } from '#lib/utils/logger.ts';
   import { createQrCode } from '#lib/utils/qr.ts';
   import { ClipboardDocument } from '@steeze-ui/heroicons';
   import { Icon } from '@steeze-ui/svelte-icon';
+  import { onDestroy } from 'svelte';
 
   interface Props {
     link: string;
@@ -17,6 +17,9 @@
   let { link, secret, onClose }: Props = $props();
 
   const qrCode = $derived(createQrCode(link));
+
+  let copyStatus = $state('');
+  let copyStatusTimeout: ReturnType<typeof setTimeout> | undefined;
 
   const title = 'Gerät verbinden';
   const modalClass = 'w-full sm:w-lg';
@@ -32,21 +35,28 @@
     'font-mono text-sm break-all',
     'bg-gray-100 dark:bg-gray-800 rounded-md',
   ];
+  const copyStatusClass = 'min-h-5 text-sm text-gray-600 dark:text-gray-400';
+
+  onDestroy(() => {
+    clearTimeout(copyStatusTimeout);
+  });
 
   async function handleCopySecretClick() {
     try {
       await navigator.clipboard.writeText(secret);
-      notifications.notify('Schlüssel kopiert', 'Der Schlüssel wurde in die Zwischenablage kopiert.', {
-        forceAppNotification: true,
-        timeoutInMs: NOTIFICATION_COPY_LINK_TIMEOUT,
-      });
+      showCopyStatus('Schlüssel kopiert');
     } catch (error) {
       logger.warn(error);
-      notifications.notify('Kopieren fehlgeschlagen', 'Die Zwischenablage ist nicht verfügbar.', {
-        forceAppNotification: true,
-        timeoutInMs: NOTIFICATION_COPY_LINK_TIMEOUT,
-      });
+      showCopyStatus('Kopieren fehlgeschlagen');
     }
+  }
+
+  function showCopyStatus(message: string) {
+    clearTimeout(copyStatusTimeout);
+    copyStatus = message;
+    copyStatusTimeout = setTimeout(() => {
+      copyStatus = '';
+    }, NOTIFICATION_COPY_LINK_TIMEOUT);
   }
 </script>
 
@@ -78,6 +88,7 @@
           <Icon src={ClipboardDocument} theme="outlined" class="size-6" />
         </Button>
       </div>
+      <p class={copyStatusClass} role="status">{copyStatus}</p>
     </div>
   </div>
 </Modal>
