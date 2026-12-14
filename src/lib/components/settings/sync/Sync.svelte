@@ -111,6 +111,10 @@
     syncSettings.setSecret(value);
   }
 
+  function handleSwitchSecret(value: string) {
+    requestJoin(value.trim().toLowerCase());
+  }
+
   function handleDeviceNameChange(name: string): void {
     syncSettings.setDeviceName(name);
   }
@@ -193,6 +197,7 @@
   {canScanQrCode}
   onCreateSecret={handleCreateSecret}
   onJoinSecret={handleJoinSecret}
+  onSwitchSecret={handleSwitchSecret}
   onDeviceNameChange={handleDeviceNameChange}
   onPull={handlePull}
   onRenewSecret={handleRenewSecret}

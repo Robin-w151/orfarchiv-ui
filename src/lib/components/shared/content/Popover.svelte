@@ -164,7 +164,7 @@
     {...interactions.getFloatingProps()}
     bind:this={floating.elements.floating}
   >
-    {@render popoverContent?.({ onClose: () => (open = false), transformOrigin })}
+    {@render popoverContent?.({ onClose: handleClose, transformOrigin })}
   </div>
 {/snippet}
 

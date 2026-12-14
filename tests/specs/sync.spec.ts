@@ -102,6 +102,18 @@ test.describe('Sync', () => {
     await expect(settingsPage.syncSection.getByRole('alert')).toBeHidden();
   });
 
+  test('keeps the entered secret when the form is hidden and shown again', async ({ settingsPage }) => {
+    const secret = randomUUID();
+
+    await settingsPage.syncJoinSecretButton.click();
+    await settingsPage.syncSecretInput.fill(secret);
+    await settingsPage.syncJoinSecretButton.click();
+    await expect(settingsPage.syncSecretInput).toBeHidden();
+    await settingsPage.syncJoinSecretButton.click();
+
+    await expect(settingsPage.syncSecretInput).toHaveValue(secret);
+  });
+
   test('joins with a valid manual secret', async ({ settingsPage }) => {
     const secret = randomUUID();
 
@@ -111,6 +123,58 @@ test.describe('Sync', () => {
 
     await expect(settingsPage.syncDeviceNameInput).toBeVisible();
     expect(await settingsPage.getSyncSecret()).toBe(secret);
+  });
+
+  test('copies the secret inside the connect dialog', async ({ settingsPage }) => {
+    const getClipboardText = await settingsPage.mockClipboard();
+    const secret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncConnectDeviceButton.click();
+    const dialog = settingsPage.getDialog('Gerät verbinden');
+    await dialog.getByRole('button', { name: 'Schlüssel kopieren' }).click();
+
+    await expect(dialog.getByRole('status')).toHaveText('Schlüssel kopiert');
+    expect(await getClipboardText()).toBe(secret);
+  });
+
+  test('copies the sync link to the clipboard', async ({ page, settingsPage }) => {
+    const getClipboardText = await settingsPage.mockClipboard();
+    const secret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncCopyLinkButton.click();
+
+    await expect(settingsPage.getNotification('Link kopiert')).toBeVisible();
+    expect(await getClipboardText()).toBe(`${new URL(page.url()).origin}/settings#sync=${secret}`);
+  });
+
+  test('switches to another manual secret after confirming', async ({ settingsPage }) => {
+    const secret = randomUUID();
+    const newSecret = randomUUID();
+    await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
+    await settingsPage.reloadSite();
+
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncEnterSecretButton.click();
+    const dialog = settingsPage.getDialog('Anderen Schlüssel eingeben');
+    await settingsPage.syncSecretInput.fill('abc');
+    await settingsPage.syncConnectButton.click();
+    await expect(dialog.getByRole('alert')).toHaveText('Ungültiger Schlüssel');
+
+    await settingsPage.syncSecretInput.fill(` ${newSecret.toUpperCase()} `);
+    await settingsPage.syncConnectButton.click();
+    await expect(dialog).toBeHidden();
+    await expect(settingsPage.dialog).toContainText('Mit diesem Schlüssel synchronisieren?');
+    expect(await settingsPage.getSyncSecret()).toBe(secret);
+
+    await settingsPage.dialogConfirmButton.click();
+    await expectScrollReleased(settingsPage);
+    expect(await settingsPage.getSyncSecret()).toBe(newSecret);
   });
 
   test('connects to the relay only while the section is open', async ({ page, settingsPage, newsPage }) => {
@@ -151,6 +215,7 @@ test.describe('Sync', () => {
     await settingsPage.setSyncDeviceName(nameA);
     await expect(settingsPage.syncStatus).toHaveText('Verbunden');
 
+    await settingsPage.openSyncOptions();
     await settingsPage.syncShareLinkButton.click();
     const secret = await settingsPage.getSyncSecret();
     const link = await getSharedUrl();
@@ -266,13 +331,15 @@ test.describe('Sync', () => {
     await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
     await settingsPage.reloadSite();
 
-    await settingsPage.syncCreateSecretButton.click();
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncRenewSecretButton.click();
     await expect(settingsPage.dialog).toContainText('Neuen Schlüssel erstellen?');
     await settingsPage.dialogCancelButton.click();
     await expectScrollReleased(settingsPage);
     expect(await settingsPage.getSyncSecret()).toBe(secret);
 
-    await settingsPage.syncCreateSecretButton.click();
+    await settingsPage.openSyncOptions();
+    await settingsPage.syncRenewSecretButton.click();
     await settingsPage.dialogConfirmButton.click();
     await expectScrollReleased(settingsPage);
     const newSecret = await settingsPage.getSyncSecret();
@@ -285,6 +352,7 @@ test.describe('Sync', () => {
     await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
     await settingsPage.reloadSite();
 
+    await settingsPage.openSyncOptions();
     await settingsPage.syncEndButton.click();
     await expect(settingsPage.dialog).toContainText('Synchronisierung beenden?');
     await settingsPage.dialogCancelButton.click();
@@ -342,6 +410,7 @@ test.describe('Sync', () => {
     await expect(settingsPage.syncStatus).toHaveText('Verbunden');
     const bookmarkIds = await settingsPage.getBookmarkIds();
 
+    await settingsPage.openSyncOptions();
     await settingsPage.syncEndButton.focus();
     await page.keyboard.press('Enter');
     await expect(settingsPage.dialog).toContainText('Synchronisierung beenden?');
@@ -357,10 +426,12 @@ test.describe('Sync', () => {
   test.describe('QR code', () => {
     test('shows the sync link as QR code', async ({ page, settingsPage }) => {
       await settingsPage.syncCreateSecretButton.click();
-      await settingsPage.syncShowQrCodeButton.click();
+      await settingsPage.openSyncOptions();
+      await settingsPage.syncConnectDeviceButton.click();
 
-      const dialog = settingsPage.getDialog('QR-Code');
+      const dialog = settingsPage.getDialog('Gerät verbinden');
       await expect(dialog).toContainText('Mit dem anderen Gerät scannen');
+      await expect(dialog.getByTestId('sync-secret')).toHaveText((await settingsPage.getSyncSecret()) ?? '');
       await expect(settingsPage.syncQrCode).toBeVisible();
       const box = await settingsPage.syncQrCode.boundingBox();
       expect(box?.width).toBeGreaterThanOrEqual(240);
@@ -410,7 +481,8 @@ test.describe('Sync', () => {
       await settingsPage.reloadSite();
       await settingsPage.showQrCodeToCamera(secret.toUpperCase());
 
-      await settingsPage.syncScanQrCodeButton.click();
+      await settingsPage.openSyncOptions();
+      await settingsPage.syncOptionsScanQrCodeButton.click();
 
       const confirmation = settingsPage.getDialog('Mit diesem Schlüssel synchronisieren?');
       await expect(confirmation).toContainText('aktuelle Synchronisierungsgruppe');
@@ -471,8 +543,9 @@ test.describe('Sync', () => {
       await expect(settingsPage.syncScanQrCodeButton).toBeHidden();
 
       await settingsPage.syncCreateSecretButton.click();
-      await expect(settingsPage.syncShowQrCodeButton).toBeVisible();
-      await expect(settingsPage.syncScanQrCodeButton).toBeHidden();
+      await settingsPage.openSyncOptions();
+      await expect(settingsPage.syncConnectDeviceButton).toBeVisible();
+      await expect(settingsPage.syncOptionsScanQrCodeButton).toBeHidden();
     });
   });
 });

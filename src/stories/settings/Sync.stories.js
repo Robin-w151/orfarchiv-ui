@@ -64,7 +64,7 @@ RoomFull.args = { ...syncOnArgs, status: { type: 'Error', code: 'RoomFull' } };
 
 export const QrCode = () => ({
   Component: SyncQrCode,
-  props: { link: syncOnArgs.link, onClose: () => console.log('Close QR code.') },
+  props: { link: syncOnArgs.link, secret: syncOnArgs.settings.secret, onClose: () => console.log('Close QR code.') },
 });
 
 export const ConfirmJoin = () => ({
