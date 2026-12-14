@@ -113,8 +113,8 @@ test.describe('Sync', () => {
     expect(await settingsPage.getSyncSecret()).toBe(secret);
   });
 
-  test('copies the sync link to the clipboard', async ({ context, page, settingsPage }) => {
-    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  test('copies the sync link to the clipboard', async ({ page, settingsPage }) => {
+    const getClipboardText = await settingsPage.mockClipboard();
     const secret = randomUUID();
     await settingsPage.setSyncSettings({ secret, deviceName: 'Testgerät' });
     await settingsPage.reloadSite();
@@ -123,9 +123,7 @@ test.describe('Sync', () => {
     await settingsPage.syncCopyLinkButton.click();
 
     await expect(settingsPage.getNotification('Link kopiert')).toBeVisible();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      `${new URL(page.url()).origin}/settings#sync=${secret}`,
-    );
+    expect(await getClipboardText()).toBe(`${new URL(page.url()).origin}/settings#sync=${secret}`);
   });
 
   test('switches to another manual secret after confirming', async ({ settingsPage }) => {

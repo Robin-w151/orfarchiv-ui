@@ -189,6 +189,21 @@ export class SettingsPage {
     return () => this.page.evaluate(() => (window as unknown as { sharedUrl?: string }).sharedUrl);
   }
 
+  async mockClipboard(): Promise<() => Promise<string | undefined>> {
+    await this.page.addInitScript(() => {
+      const target = window as unknown as { clipboardText?: string };
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            target.clipboardText = text;
+          },
+        },
+      });
+    });
+    return () => this.page.evaluate(() => (window as unknown as { clipboardText?: string }).clipboardText);
+  }
+
   async mockCamera({ hasCamera = true, denyPermission = false }: FakeCameraOptions = {}): Promise<void> {
     await this.page.addInitScript(
       ({ hasCamera, denyPermission }) => {
