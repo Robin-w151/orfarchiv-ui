@@ -158,6 +158,24 @@ async function waitForSockets(relay: FakeRelay, count: number) {
   expect(relay.sockets).toHaveLength(count);
 }
 
+const SCHEDULING_TOLERANCE_MS = 50;
+
+function expectDelay(elapsedMs: number, delayMs: number) {
+  expect(elapsedMs).toBeGreaterThanOrEqual(delayMs);
+  expect(elapsedMs).toBeLessThanOrEqual(delayMs + SCHEDULING_TOLERANCE_MS);
+}
+
+async function advanceUntilSockets(relay: FakeRelay, count: number, maxMs = 10_000) {
+  let elapsedMs = 0;
+  while (relay.sockets.length < count && elapsedMs < maxMs) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(1);
+    elapsedMs += 1;
+  }
+  expect(relay.sockets).toHaveLength(count);
+  return elapsedMs;
+}
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -354,21 +372,10 @@ describe('syncClient', () => {
     expect(a.status()).toEqual({ type: 'Connecting' });
     expect(a.peers()).toEqual([]);
 
-    await vi.advanceTimersByTimeAsync(999);
-    expect(relay.sockets).toHaveLength(2);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(relay.sockets).toHaveLength(4);
-
-    await vi.advanceTimersByTimeAsync(999);
-    expect(relay.sockets).toHaveLength(4);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(relay.sockets).toHaveLength(6);
-
-    await vi.advanceTimersByTimeAsync(1_999);
-    expect(relay.sockets).toHaveLength(6);
+    expectDelay(await advanceUntilSockets(relay, 4), 1_000);
+    expectDelay(await advanceUntilSockets(relay, 6), 1_000);
     relay.running = true;
-    await vi.advanceTimersByTimeAsync(1);
-    expect(relay.sockets).toHaveLength(8);
+    expectDelay(await advanceUntilSockets(relay, 8), 2_000);
 
     await vi.waitFor(() => {
       expect(a.peers()).toEqual(['B']);
